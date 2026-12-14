@@ -81,6 +81,33 @@ def _install_torchmcubes_shim_if_needed() -> str:
     return "skimage_shim"
 
 
+def remap_vit_state_dict_for_transformers_v5(
+    state_dict: Dict[str, Any],
+    target_keys: set[str],
+) -> Dict[str, Any]:
+    """Remap legacy transformers v4 ViT keys (encoder.layer.*) to v5 (layers.*) when needed."""
+    replacements = [
+        (".encoder.layer.", ".layers."),
+        (".attention.attention.query.", ".attention.q_proj."),
+        (".attention.attention.key.", ".attention.k_proj."),
+        (".attention.attention.value.", ".attention.v_proj."),
+        (".attention.output.dense.", ".attention.o_proj."),
+        (".intermediate.dense.", ".mlp.fc1."),
+        (".output.dense.", ".mlp.fc2."),
+    ]
+    remapped: Dict[str, Any] = {}
+    for k, v in state_dict.items():
+        if k in target_keys:
+            remapped[k] = v
+            continue
+        new_k = k
+        for old_sub, new_sub in replacements:
+            if old_sub in new_k:
+                new_k = new_k.replace(old_sub, new_sub)
+        remapped[new_k if new_k in target_keys else k] = v
+    return remapped
+
+
 class TripoSRPipeline(BasePipeline):
     """Adapter for stabilityai/TripoSR (Feed-Forward LRM-based 3D Mesh generator)."""
 
@@ -161,13 +188,29 @@ class TripoSRPipeline(BasePipeline):
         self._mc_backend = _install_torchmcubes_shim_if_needed()
 
         t0 = time.perf_counter()
+        from huggingface_hub import hf_hub_download
+        from omegaconf import OmegaConf
         from tsr.system import TSR
 
-        self._model = TSR.from_pretrained(
-            self.model_id,
-            config_name="config.yaml",
-            weight_name="model.ckpt",
-        )
+        try:
+            self._model = TSR.from_pretrained(
+                self.model_id,
+                config_name="config.yaml",
+                weight_name="model.ckpt",
+            )
+        except RuntimeError as exc:
+            if "Missing key(s) in state_dict" not in str(exc):
+                raise
+            # Compatibility bridge for transformers v5 ViT key naming (layers.* / q_proj / mlp.fc1)
+            cfg_path = hf_hub_download(repo_id=self.model_id, filename="config.yaml")
+            ckpt_path = hf_hub_download(repo_id=self.model_id, filename="model.ckpt")
+            cfg = OmegaConf.load(cfg_path)
+            model = TSR(cfg)
+            raw_sd = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+            fixed_sd = remap_vit_state_dict_for_transformers_v5(raw_sd, set(model.state_dict().keys()))
+            model.load_state_dict(fixed_sd, strict=True)
+            self._model = model
+
         self._model.renderer.set_chunk_size(self.chunk_size)
         self._model.to(self.device)
         self._loaded = True

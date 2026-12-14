@@ -16,8 +16,12 @@ from ai_engine.pipelines.depth_pointcloud import (
     _voxel_downsample_numpy,
     _write_binary_ply,
 )
-from ai_engine.pipelines.triposr_pipeline import TripoSRPipeline, _install_torchmcubes_shim_if_needed
-from ai_engine.pipelines.zero123_pipeline import Zero123Pipeline
+from ai_engine.pipelines.triposr_pipeline import (
+    TripoSRPipeline,
+    _install_torchmcubes_shim_if_needed,
+    remap_vit_state_dict_for_transformers_v5,
+)
+from ai_engine.pipelines.zero123_pipeline import Zero123Pipeline, patch_instantmesh_run_py
 from ai_engine.schemas import PreprocessResult
 
 
@@ -190,3 +194,54 @@ def test_colab_notebook_is_valid_json() -> None:
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     assert nb["nbformat"] == 4
     assert len(nb["cells"]) >= 10
+
+
+def test_vit_v4_to_v5_state_dict_remapping() -> None:
+    old_keys = [
+        "image_tokenizer.model.encoder.layer.0.attention.attention.query.weight",
+        "image_tokenizer.model.encoder.layer.0.attention.attention.key.bias",
+        "image_tokenizer.model.encoder.layer.0.attention.attention.value.weight",
+        "image_tokenizer.model.encoder.layer.0.attention.output.dense.weight",
+        "image_tokenizer.model.encoder.layer.0.intermediate.dense.weight",
+        "image_tokenizer.model.encoder.layer.0.output.dense.bias",
+        "image_tokenizer.model.encoder.layer.0.layernorm_before.weight",
+        "image_tokenizer.model.encoder.layer.0.layernorm_after.bias",
+        "renderer.net.0.weight",
+    ]
+    target_keys = {
+        "image_tokenizer.model.layers.0.attention.q_proj.weight",
+        "image_tokenizer.model.layers.0.attention.k_proj.bias",
+        "image_tokenizer.model.layers.0.attention.v_proj.weight",
+        "image_tokenizer.model.layers.0.attention.o_proj.weight",
+        "image_tokenizer.model.layers.0.mlp.fc1.weight",
+        "image_tokenizer.model.layers.0.mlp.fc2.bias",
+        "image_tokenizer.model.layers.0.layernorm_before.weight",
+        "image_tokenizer.model.layers.0.layernorm_after.bias",
+        "renderer.net.0.weight",
+    }
+    raw_sd = {k: i for i, k in enumerate(old_keys)}
+    fixed = remap_vit_state_dict_for_transformers_v5(raw_sd, target_keys)
+    assert set(fixed.keys()) == target_keys
+
+
+def test_patch_instantmesh_run_py_compiles_cleanly(tmp_path: Path) -> None:
+    mock_run = tmp_path / "run.py"
+    mock_run.write_text(
+        "def load_all(DiffusionPipeline, model, state_dict, torch):\n"
+        "    pipe = DiffusionPipeline.from_pretrained(\n"
+        '        "sudo-ai/zero123plus-v1.2",\n'
+        '        custom_pipeline="zero123plus",\n'
+        "        torch_dtype=torch.float16,\n"
+        "    )\n"
+        "    if True:\n"
+        "        model.load_state_dict(state_dict, strict=True)\n",
+        encoding="utf-8",
+    )
+    assert patch_instantmesh_run_py(mock_run) is True
+    patched_txt = mock_run.read_text(encoding="utf-8")
+    assert "trust_remote_code=True" in patched_txt
+    assert "# [ai_engine_vit_v5_patch]" in patched_txt
+    # Must be valid Python syntax with preserved indentation
+    compile(patched_txt, str(mock_run), "exec")
+    # Calling twice must be idempotent
+    assert patch_instantmesh_run_py(mock_run) is False

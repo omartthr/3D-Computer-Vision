@@ -101,6 +101,72 @@ class _SubprocessVRAMMonitor:
             self._thread.join(timeout=1.0)
 
 
+def patch_instantmesh_run_py(run_py_path: Path) -> bool:
+    """Apply idempotent patches to InstantMesh/run.py for modern diffusers & transformers v5."""
+    import re
+
+    if not run_py_path.is_file():
+        return False
+    src = run_py_path.read_text(encoding="utf-8")
+    changed = False
+
+    # 1) Add trust_remote_code=True to DiffusionPipeline.from_pretrained(..., custom_pipeline="zero123plus", ...)
+    if 'custom_pipeline="zero123plus"' in src and "trust_remote_code=True" not in src:
+        src = src.replace(
+            'custom_pipeline="zero123plus",',
+            'custom_pipeline="zero123plus", trust_remote_code=True,',
+        )
+        changed = True
+    elif "custom_pipeline='zero123plus'" in src and "trust_remote_code=True" not in src:
+        src = src.replace(
+            "custom_pipeline='zero123plus',",
+            "custom_pipeline='zero123plus', trust_remote_code=True,",
+        )
+        changed = True
+
+    # 2) Inject indentation-safe ViT v4->v5 state_dict remapper before model.load_state_dict(state_dict, strict=True)
+    helper_marker = "# [ai_engine_vit_v5_patch]"
+    if "model.load_state_dict(state_dict, strict=True)" in src and helper_marker not in src:
+        def _repl(match: re.Match[str]) -> str:
+            ind = match.group(1)
+            lines = [
+                f"{ind}{helper_marker}",
+                f"{ind}_target_k = set(model.state_dict().keys())",
+                f"{ind}_vit_rep = [('.encoder.layer.', '.layers.'), ('.attention.attention.query.', '.attention.q_proj.'), "
+                "('.attention.attention.key.', '.attention.k_proj.'), ('.attention.attention.value.', '.attention.v_proj.'), "
+                "('.attention.output.dense.', '.attention.o_proj.'), ('.intermediate.dense.', '.mlp.fc1.'), "
+                "('.output.dense.', '.mlp.fc2.')]",
+                f"{ind}_fixed_sd = {{}}",
+                f"{ind}for _k, _v in state_dict.items():",
+                f"{ind}    if _k in _target_k:",
+                f"{ind}        _fixed_sd[_k] = _v",
+                f"{ind}    else:",
+                f"{ind}        _nk = _k",
+                f"{ind}        for _a, _b in _vit_rep:",
+                f"{ind}            if _a in _nk:",
+                f"{ind}                _nk = _nk.replace(_a, _b)",
+                f"{ind}        _fixed_sd[_nk if _nk in _target_k else _k] = _v",
+                f"{ind}state_dict = _fixed_sd",
+                f"{ind}model.load_state_dict(state_dict, strict=True)",
+            ]
+            return "\n".join(lines)
+
+        new_src, count = re.subn(
+            r"^([ \t]*)model\.load_state_dict\(state_dict,\s*strict=True\)",
+            _repl,
+            src,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        if count > 0:
+            src = new_src
+            changed = True
+
+    if changed:
+        run_py_path.write_text(src, encoding="utf-8")
+    return changed
+
+
 class Zero123Pipeline(BasePipeline):
     """Multi-View Diffusion (Zero123++ v1.2) + InstantMesh 3D Mesh reconstruction pipeline."""
 
@@ -264,14 +330,21 @@ class Zero123Pipeline(BasePipeline):
         if self.export_texmap:
             cmd.append("--export_texmap")
 
+        # Patch InstantMesh/run.py for modern diffusers (trust_remote_code) and transformers v5
+        patch_instantmesh_run_py(repo / "run.py")
+
         # Free any cached CUDA tensors in parent process before spawning InstantMesh
         torch.cuda.empty_cache()
+
+        sub_env = os.environ.copy()
+        sub_env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
 
         t0 = time.perf_counter()
         with track_resources() as mon, _SubprocessVRAMMonitor() as vram_mon:
             proc = subprocess.run(
                 cmd,
                 cwd=str(repo),
+                env=sub_env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -378,6 +451,7 @@ class Zero123Pipeline(BasePipeline):
                 "sudo-ai/zero123plus-v1.2",
                 custom_pipeline="zero123plus",
                 torch_dtype=torch.float16,
+                trust_remote_code=True,
             ).to("cuda")
             pipe.scheduler = EulerAncestralDiscreteScheduler.from_config(
                 pipe.scheduler.config,
