@@ -1,100 +1,80 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="Single-Image 3D Object Reconstruction Banner" width="100%" />
+<img src="assets/banner.png" alt="Single-Image 3D Object Reconstruction" width="100%" />
 
 <br />
 <br />
 
-[![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-CPU%20%2F%20CUDA-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Depth Anything V2](https://img.shields.io/badge/Depth%20Anything%20V2-Small%20%2F%20Base-0EA5E9?style=for-the-badge)](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf)
-[![TripoSR](https://img.shields.io/badge/TripoSR-Feed--Forward%203D-6366F1?style=for-the-badge)](https://huggingface.co/stabilityai/TripoSR)
-[![Zero123++](https://img.shields.io/badge/Zero123%2B%2B-Multi--View%20Diffusion-A855F7?style=for-the-badge)](https://huggingface.co/sudo-ai/zero123plus-v1.2)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-6%2F6%20Passing-10B981?style=for-the-badge)](#birim-testleri)
+[![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11-1E293B?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-CPU%20%2F%20CUDA-1E293B?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-1D4ED8?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Flutter](https://img.shields.io/badge/Mobile-Flutter%20%2B%20AR-1D4ED8?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
+[![Vue 3](https://img.shields.io/badge/Web-Vue%203%20%2B%20Three.js-0F766E?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 
 <p>
-  <b>Tek bir 2B fotoğraftan 3B nesne rekonstrüksiyonu</b> yapan üretken derin öğrenme modelleri ile monoküler derinlik tabanlı nokta bulutu yaklaşımının <b>nicel/nitel bilimsel kıyaslaması</b> ve <b>uçtan uca Mobil (Flutter) + Web (Vue 3)</b> uygulama platformu.
-</p>
-
-<p>
-  <a href="#canlı-aşama-1-sonucu">Aşama 1 Önizleme</a> •
-  <a href="#karşılaştırılan-3b-yaklaşımlar">3B Paradigmalar</a> •
-  <a href="#sistem-mimarisi">Mimari</a> •
-  <a href="#hızlı-kurulum-ve-çalıştırma">Hızlı Kurulum</a> •
-  <a href="#proje-yol-haritası">Yol Haritası</a> •
-  <a href="#dokümantasyon-ve-akademik-raporlar">Deney Raporu</a>
+  <a href="#projenin-amacı-ve-kapsamı">Amaç</a> •
+  <a href="#yöntem-ve-karşılaştırılan-yaklaşımlar">Yaklaşımlar</a> •
+  <a href="#sistem-mimarisi">Sistem Mimarisi</a> •
+  <a href="#platform-bileşenleri">Bileşenler</a> •
+  <a href="#kurulum-ve-kullanım">Kurulum</a> •
+  <a href="#geliştirme-yol-haritası">Yol Haritası</a> •
+  <a href="#dokümantasyon">Dokümantasyon</a>
 </p>
 
 </div>
 
 ---
 
-## Proje Hakkında
+## Projenin Amacı ve Kapsamı
 
-Bu proje, **3B Bilgisayarlı Görü (3D Computer Vision)** kapsamında hem **akademik bir kıyaslama araştırması** hem de son kullanıcının kullanabileceği **uçtan uca bir 3B yeniden yapılandırma platformu** geliştirmeyi hedefler:
+Tek bir 2B fotoğraftan doğru ve eksiksiz bir 3B nesne modeli üretmek, **3B Bilgisayarlı Görü (3D Computer Vision)** alanının temel ve zorlu problemlerinden biridir. Bu proje, birbirini tamamlayan iki ana hedef üzerine kuruludur:
 
-- **Bilimsel Amaç:** Tek bir 2B nesne fotoğrafından 3B geometri çıkaran üç ana paradigmayı (**Monoküler Derinlik → Nokta Bulutu**, **Feed-Forward 3B Mesh — TripoSR** ve **Multi-View Diffusion → 3B Mesh — Zero123++ / InstantMesh**) geometrik doğruluk *(Chamfer Distance, F-Score, 3B IoU)*, görsel tutarlılık *(PSNR, SSIM, LPIPS, CLIP)* ve donanım erişilebilirliği *(çıkarım süresi, RAM/VRAM)* eksenlerinde karşılaştırmak.
-- **Mühendislik Amacı:** Ortak **FastAPI** backend ve hibrit **Yerel CPU + Colab/Bulut GPU** çıkarım motoru üzerinden çalışan, etkileşimli 360° ve AR önizleme destekli **Flutter (Mobil)** ve **Vue 3 + Three.js (Web)** istemcilerini sunmak.
-
----
-
-## Canlı Aşama 1 Sonucu
-
-Aşağıdaki görsel, harici GPU bulunmayan standart bir dizüstü bilgisayarda (**CPU-only, 7.73 GB RAM**) çalışan Aşama 1 hattının gerçek uçtan uca çıktısını göstermektedir:
-
-<div align="center">
-  <img src="assets/stage1_pipeline_showcase.png" alt="Stage 1 End-to-End Depth-to-Point-Cloud Showcase" width="100%" />
-</div>
-
-### Aşama 1 Yerel CPU Ablasyon Özeti (`sample_sneaker.jpg`)
-
-| Deney Yapılandırması | Cihaz | Ön İşleme (`rembg`) | Derinlik Çıkarımı | Toplam Model | Tepe RAM | Nokta Sayısı (SOR Sonrası) | Temizlenen Aykırı | `.ply` Boyutu |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Deney 1A:** Tam Sahne Bağlamlı Derinlik *(Önerilen)* | CPU | 1.71 sn | **1.54 sn** | 5.78 sn | 1383.1 MB | **70,304** | **%1.25** | 3.42 MB |
-| **Deney 1B:** Maskelenmiş Gri BG Derinlik *(Ablasyon)* | CPU | 1.90 sn | **0.93 sn** | 3.97 sn | 1416.7 MB | 69,933 | %1.77 | 3.40 MB |
-
-> **Temel Aşama 1 Bulgusu:** Arka planı önceden silinmiş görüntünün (1B) doğrudan monoküler derinlik modeline verilmesi yapay zemin düzlemi halüsinasyonuna ve daha yüksek aykırı nokta oranına yol açmaktadır. Derinlik kestirimini orijinal sahne bağlamında (`context_rgb`) yapıp yalnızca 3B geri yansıtma aşamasında ön plan maskesini uygulamak (1A) daha temiz geometri üretmektedir.
+1. **Akademik / Bilimsel Amaç:** Tek görüntüden 3B rekonstrüksiyon yapan üç farklı paradigmayı (**Monoküler Derinlik Tabanlı Nokta Bulutu**, **Feed-Forward 3B Üretim — TripoSR** ve **Multi-View Diffusion — Zero123++ / InstantMesh**) geometrik doğruluk, görsel tutarlılık ve donanım/hesaplama maliyeti açısından kontrollü deneylerle karşılaştırıp akademik bir çalışmaya dönüştürmek.
+2. **Mühendislik / Ürün Amacı:** Modelleri yalnızca komut satırında çalışan prototipler olarak bırakmak yerine; kullanıcıların telefon kamerasından veya web tarayıcısından tek bir fotoğraf yükleyerek 3B modeller üretebildiği, farklı yaklaşımları **360° etkileşimli görüntüleyicide yan yana kıyaslayabildiği**, metrikleri inceleyip `.glb` / `.obj` / `.ply` çıktıları indirebildiği ve mobilde **AR (Artırılmış Gerçeklik)** ile önizleyebildiği uçtan uca bir platform geliştirmek.
 
 ---
 
-## Karşılaştırılan 3B Yaklaşımlar
+## Yöntem ve Karşılaştırılan Yaklaşımlar
 
-| Yaklaşım / Paradigma | Model | Çıktı Formatı | Güçlü Yönler | Kısıtlar | Çalıştırma Ortamı |
-| :--- | :--- | :---: | :--- | :--- | :--- |
-| **Monoküler Derinlik → Nokta Bulutu (2.5B)** | **Depth Anything V2** + Open3D / SciPy | `.ply` + Derinlik `.png` | Çok hızlı (~1 sn CPU), <1.5 GB RAM, ön yüz detayları keskin | Arka yüzü tahmin edemez (açık 2.5B kabuk) | ✅ Yerel CPU & GPU |
-| **Feed-Forward 3B Üretim (Tam 3B)** | **TripoSR** (`stabilityai/TripoSR`) | Kapalı Mesh (`.glb`/`.obj`) | Tek geçişte tam 360° kapalı nesne, GPU'da 0.5–3 sn | İnce geometrilerde yumuşama, ~6–8 GB VRAM | 🔜 Colab T4 GPU (Aşama 2) |
-| **Multi-View Diffusion (Tam 3B)** | **Zero123++** (+ InstantMesh) | Kapalı Mesh (`.glb`/`.obj`) | Yüksek çoklu-açı tutarlılığı ve doku kalitesi | Yavaş (15–60+ sn), 12–16+ GB VRAM | 🔜 Colab T4 GPU (Aşama 2) |
+Tüm modeller, karşılaştırmanın adil ve tekrarlanabilir olması için aynı ön işleme hattından (**`rembg / U²-Net`** arka plan segmentasyonu, bağlı bileşen temizliği ve `512 × 512` hizalı kare çerçeveleme) geçirilir ve ortak **`BasePipeline`** arayüzü üzerinden çalıştırılır:
+
+| Yaklaşım / Paradigma | Kullanılan Model | Çıktı Türü | Temel Özellikler | Hedef Çalıştırma Ortamı |
+| :--- | :--- | :---: | :--- | :--- |
+| **Derinlik Tabanlı Nokta Bulutu (2.5B)** | **Depth Anything V2** + Open3D / SciPy | `.ply` + Derinlik `.png` | Tek görüntüden derinlik haritası tahmin eder ve pinhole kamera geometrisiyle 3B uzaya geri yansıtır. Çok hızlıdır ve CPU'da dahi çalışır; ancak yalnızca görünen ön yüzü çıkarır. | Yerel CPU / GPU |
+| **Feed-Forward 3B Üretim (Tam 3B)** | **TripoSR** (`stabilityai/TripoSR`) | Kapalı Mesh (`.glb` / `.obj`) | Büyük 3B veri setlerinden öğrendiği önbilgi *(3D prior)* ile görünmeyen arka ve yan yüzleri tek geçişte tahmin ederek kapalı, renkli bir 3B ağ üretir. | Bulut GPU (Colab T4) |
+| **Multi-View Diffusion (Tam 3B)** | **Zero123++** + **InstantMesh** | Kapalı Mesh (`.glb` / `.obj`) | Girdi nesnenin tutarlı çoklu açı görünümlerini üretir ve bunları yüksek doku kalitesine sahip kapalı bir 3B ağ modeline dönüştürür. | Bulut GPU (Colab T4/L4) |
+
+### Değerlendirme Metrikleri
+
+Karşılaştırmalar iki katmanlı bir değerlendirme çerçevesiyle yapılır:
+- **Canlı Sistem Metrikleri (Her işlemde otomatik ölçülür):** Ön işleme süresi, model yükleme ve çıkarım süresi *(sn)*, tepe RAM / GPU VRAM tüketimi *(MB)*, nokta / vertex / face sayısı ve dosya boyutu *(MB)*.
+- **Akademik Benchmark Metrikleri (Referans 3B veri seti — Google Scanned Objects üzerinde):** Geometrik doğruluk için **Chamfer Distance (CD)**, **F-Score** ve **3B IoU**; çoklu-açı görsel benzerlik için **PSNR**, **SSIM**, **LPIPS** ve **CLIP Score**.
 
 ---
 
 ## Sistem Mimarisi
 
-```mermaid
-flowchart LR
-    subgraph Clients["İstemci Katmanı"]
-        Mobile["Mobil Uygulama\n(Flutter · Kamera & AR)"]
-        Web["Web Uygulaması\n(Vue 3 + Three.js)"]
-    end
+Ağır 3B derin öğrenme modelleri doğrudan mobil cihazlarda veya tarayıcıda çalışamayacağından sistem, **Ortak Backend API + Asenkron İş Kuyruğu + Hibrit (Yerel CPU & Bulut GPU) Yapay Zeka Motoru** mimarisiyle tasarlanmıştır:
 
-    subgraph Backend["Backend & Orkestrasyon"]
-        API["FastAPI REST API"]
-        Queue["Asenkron İş Kuyruğu\n(SQLite + Worker)"]
-    end
+<div align="center">
+  <img src="assets/architecture.png" alt="Sistem Mimarisi ve Veri Akışı" width="100%" />
+</div>
 
-    subgraph Engine["Modüler AI Çıkarım Motoru (ai_engine/)"]
-        Pre["Ön İşleme\n(rembg U²-Net · 512×512)"]
-        P1["Depth Anything V2\n→ .ply (Yerel CPU/GPU)"]
-        P2["TripoSR\n→ .glb/.obj (Colab GPU)"]
-        P3["Zero123++ / InstantMesh\n→ .glb/.obj (Colab GPU)"]
-        Eval["ResourceMonitor &\nBenchmark Metrikleri"]
-    end
+### Temel Mimari Prensipler
+- **Modüler Pipeline Soyutlaması:** Her 3B model `ai_engine/pipelines/base.py` içindeki `BasePipeline` sözleşmesini uygular; yeni bir model eklemek API veya istemci kodunu değiştirmez.
+- **Hibrit Donanım Stratejisi:** Hafif ön işleme (`rembg`) ve derinlik tabanlı nokta bulutu (`Depth Anything V2`) yerel CPU'da geliştirilip test edilebilirken, yüksek VRAM gerektiren üretken 3B modeller (`TripoSR`, `Zero123++`) ve benchmark deneyleri Google Colab / Bulut GPU üzerinde çalıştırılır.
+- **Asenkron İş Kuyruğu & OOM Koruması:** İstemciden gelen istekler HTTP bağlantısını kilitlemeden `job_id` döndürür ve GPU belleğinin dolmasını önlemek için işler sıralı olarak işlenir.
 
-    Mobile --> API
-    Web --> API
-    API --> Queue --> Pre
-    Pre --> P1 & P2 & P3
-    P1 & P2 & P3 --> Eval
-```
+---
+
+## Platform Bileşenleri
+
+| Katman | Teknoloji Yığını | Planlanan / Geliştirilen Yetenekler |
+| :--- | :--- | :--- |
+| **Yapay Zeka Motoru (`ai_engine/`)** | Python, PyTorch, `rembg`, Depth Anything V2, TripoSR, Zero123++, Open3D / SciPy, Trimesh | Otomatik ön işleme, 3'lü çıkarım hatları, istatistiksel aykırı değer temizliği (SOR), `.ply`/`.glb`/`.obj` dışa aktarımı ve otomatik kaynak/geometri metrik ölçümü |
+| **Backend API** | FastAPI, Asenkron İş Kuyruğu, SQLite / PostgreSQL | Web ve mobil için ortak REST uç noktaları, dosya/metrik depolama, canlı iş durumu takibi ve hibrit Colab GPU işçi bağlantısı |
+| **Mobil Uygulama (Öncelikli)** | Flutter (Dart), Kamera, `model_viewer_plus` / Three.js WebView | Kılavuz çerçeveli kamera çekimi ve galeri seçimi, etkileşimli 3B `.glb`/`.ply` inceleme, metrik özeti ve **AR (Scene Viewer / AR Quick Look)** önizleme |
+| **Web Uygulaması** | Vue 3, Vite, Three.js | Sürükle-bırak yükleme, senkronize kameralı bölünmüş ekran *(split-view)* 3B karşılaştırma, geçmiş galerisi ve akademik benchmark grafik sayfası |
 
 ---
 
@@ -103,34 +83,34 @@ flowchart LR
 ```text
 3D Computer Vision/
 ├── ai_engine/
-│   ├── schemas.py                  # Standart çıktı ve metrik veri sözleşmeleri (JSON)
-│   ├── preprocessing.py            # rembg (U²-Net) segmentasyon, hizalı kırpma & maske temizliği
+│   ├── schemas.py                  # Ön işleme, çıkarım ve metrik veri şemaları (JSON)
+│   ├── preprocessing.py            # rembg (U²-Net) segmentasyon, bağlı bileşen temizliği & hizalama
 │   ├── metrics.py                  # Süre, tepe RAM/VRAM ölçer (ResourceMonitor) & ortam bilgisi
-│   ├── download_models.py          # Yerel .model_cache/ önbellek indirici
-│   ├── cli.py                      # Uçtan uca komut satırı çalıştırıcı
+│   ├── download_models.py          # Yerel model önbelleği (.model_cache/) indirici
+│   ├── cli.py                      # Komut satırı çalıştırıcı
 │   └── pipelines/
 │       ├── base.py                 # Soyut BasePipeline arayüzü
-│       ├── depth_pointcloud.py     # Depth Anything V2 -> Open3D / SciPy 3B nokta bulutu hattı
-│       ├── triposr_pipeline.py     # TripoSR adaptörü (CPU/CUDA + bellek koruma kalkanı)
-│       └── zero123_pipeline.py     # Zero123++ / InstantMesh adaptör iskeleti (Aşama 2)
-├── assets/                         # README başlık ve görsel önizleme çıktıları
-├── data/samples/                   # Reprodüksiyon için örnek test görselleri
+│       ├── depth_pointcloud.py     # Depth Anything V2 -> 3B Nokta Bulutu (Open3D + SciPy yedek)
+│       ├── triposr_pipeline.py     # TripoSR adaptörü (CPU/CUDA + bellek koruma kontrolü)
+│       └── zero123_pipeline.py     # Zero123++ / InstantMesh adaptör arayüzü
+├── assets/                         # README başlık ve sistem mimarisi görselleri
+├── data/samples/                   # Örnek test görselleri
 ├── docs/
 │   ├── 01_proje_analizi_ve_gereksinimler.md
 │   └── 02_ilerleme_ve_deney_raporu.md
 ├── tests/
-│   └── test_ai_engine.py           # Birim testleri (PLY, SOR, voksel, normal, adaptör kontrolleri)
-├── requirements-local.txt          # Hafif yerel geliştirme bağımlılıkları
+│   └── test_ai_engine.py           # Birim testleri
+├── requirements-local.txt          # Yerel geliştirme bağımlılıkları
 └── README.md
 ```
 
 ---
 
-## Hızlı Kurulum ve Çalıştırma
+## Kurulum ve Kullanım
 
-> **Ön Koşul:** **Python 3.10 veya 3.11** (Windows, macOS veya Linux). Docker gerekmez.
+> **Gereksinim:** **Python 3.10 veya 3.11** (Windows, macOS veya Linux). Yerel geliştirme için Docker gerekmez.
 
-### 1. Repoyu Klonla ve Sanal Ortam Oluştur
+### 1. Ortamı Hazırla
 
 **Windows (PowerShell):**
 ```powershell
@@ -148,22 +128,22 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 2. Bağımlılıkları Yükle
+### 2. Bağımlılıkları Kur
 
-- **Sadece CPU (NVIDIA GPU olmayan bilgisayarlar için önerilen — hafif kurulum):**
+- **NVIDIA GPU olmayan bilgisayarlar (CPU kurulumu — hafif):**
   ```bash
   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
   pip install -r requirements-local.txt
   ```
-- **NVIDIA GPU (CUDA destekli bilgisayarlar için):**
+- **NVIDIA GPU bulunan bilgisayarlar (CUDA destekli):**
   ```bash
   pip install torch torchvision
   pip install -r requirements-local.txt
   ```
 
-> **Windows Notu:** Windows Uygulama Denetimi *(Smart App Control)* nedeniyle `open3d` DLL'i engellenirse, `DepthPointCloudPipeline` otomatik olarak matematiksel açıdan eşdeğer **SciPy `cKDTree` + NumPy + ikili `.ply`** yedek motoruna geçer; ek yapılandırma gerekmez.
+> **Not (Windows):** Windows Uygulama Denetimi *(Smart App Control)* nedeniyle `open3d` DLL'i engellenirse, sistem otomatik olarak matematiksel açıdan eşdeğer **SciPy `cKDTree` + NumPy + ikili `.ply`** yedek motorunu devreye alır.
 
-### 3. İlk 3B Nokta Bulutu Çıkarımını Çalıştır
+### 3. Komut Satırından Çalıştır
 
 ```bash
 python -m ai_engine.cli \
@@ -172,53 +152,44 @@ python -m ai_engine.cli \
   --output-dir outputs/run_01
 ```
 
-*(Windows PowerShell için tek satırda:)*
-```powershell
-.\.venv\Scripts\python.exe -m ai_engine.cli --image data/samples/sample_sneaker.jpg --pipelines depth_pointcloud --output-dir outputs/run_01
-```
-
-İlk çalıştırmada `rembg (u2net)` (~176 MB) ve `Depth-Anything-V2-Small-hf` (~99 MB) ağırlıkları otomatik indirilir. Çıktılar `outputs/run_01/` altında oluşturulur:
-- `depth_pointcloud/pointcloud.ply` — Open3D, MeshLab, Blender ve Three.js `PLYLoader` uyumlu renkli + normalli 3B nokta bulutu
-- `depth_pointcloud/depth_map.png` — Tam sahne ve maskelenmiş nesne derinlik haritası
-- `depth_pointcloud/multiview_preview.png` — 4 farklı açıdan (0°, 45°, 90°, 180°) 3B önizleme
-- `experiment_metrics.json` — Tüm donanım, süre, RAM ve geometri metrikleri
-
-### Temel CLI Parametreleri
+İlk çalıştırmada gerekli model ağırlıkları otomatik indirilir. Çıktı klasöründe `pointcloud.ply`, `depth_map.png`, `multiview_preview.png` ve tüm sistem/geometri ölçümlerini içeren `experiment_metrics.json` oluşturulur.
 
 | Parametre | Varsayılan | Açıklama |
 | :--- | :--- | :--- |
 | `--image` | *(zorunlu)* | Girdi nesne fotoğrafı (`.jpg`, `.png`, `.webp`) |
 | `--pipelines` | `depth_pointcloud` | Çalıştırılacak hatlar (`depth_pointcloud`, `triposr`, `zero123`) |
-| `--output-dir` | `outputs/latest` | Çıktıların ve `experiment_metrics.json` dosyasının kaydedileceği klasör |
+| `--output-dir` | `outputs/latest` | Üretilen 3B dosyaların ve metrik JSON'ının kayıt klasörü |
 | `--rembg-model` | `u2net` | Arka plan kaldırma modeli (`u2net`, `u2netp`, `isnet-general-use`) |
-| `--depth-model` | `Depth-Anything-V2-Small-hf` | HuggingFace monoküler derinlik modeli |
-| `--depth-on-masked` | `False` | Derinlik tahminini arka planı silinmiş gri görsel üzerinde çalıştırır *(ablasyon)* |
+| `--depth-model` | `Depth-Anything-V2-Small-hf` | HuggingFace derinlik tahmini modeli |
+| `--depth-on-masked` | `False` | Derinlik kestirimini arka planı silinmiş görsel üzerinde çalıştırır |
 | `--fov` | `50.0` | Geri yansıtma için varsayılan kamera görüş açısı (derece) |
 
-### Birim Testleri
+### 4. Birim Testleri
 
 ```powershell
-.\.venv\Scripts\python.exe -c "import tempfile; from pathlib import Path; import tests.test_ai_engine as t; [getattr(t, f)(Path(tempfile.mkdtemp())) if getattr(t, f).__code__.co_argcount==1 else getattr(t, f)() for f in dir(t) if f.startswith('test_')]; print('All 6 unit tests passed!')"
+.\.venv\Scripts\python.exe -c "import tempfile; from pathlib import Path; import tests.test_ai_engine as t; [getattr(t, f)(Path(tempfile.mkdtemp())) if getattr(t, f).__code__.co_argcount==1 else getattr(t, f)() for f in dir(t) if f.startswith('test_')]; print('All unit tests passed!')"
 ```
 
 ---
 
-## Proje Yol Haritası
+## Geliştirme Yol Haritası
 
 | Aşama | Kapsam | Durum |
 | :--- | :--- | :---: |
-| **Aşama 0** | Proje Tanımı, Kapsam, Gereksinimler ve Hibrit Mimari Kararları | ✅ Tamamlandı |
-| **Aşama 1** | Yerel Altyapı, `rembg` Ön İşleme, `Depth Anything V2 → 3B Nokta Bulutu` ve `TripoSR` Adaptörü | ✅ Tamamlandı |
-| **Aşama 2** | Google Colab T4 GPU Kurulumu ve Üçlü Model Doğrulama (`Depth`, `TripoSR`, `Zero123++`) | 🔜 Sırada |
-| **Aşama 3** | Referans 3B Veri Seti (GSO) Üzerinde Nicel/Nitel Akademik Benchmark (CD, F-Score, IoU, LPIPS) | ⏳ Planlandı |
-| **Aşama 4** | Ortak Backend API (`FastAPI`), GPU İş Kuyruğu ve İsteğe Bağlı Docker Paketlemesi | ⏳ Planlandı |
-| **Aşama 5** | Mobil Uygulama (`Flutter` — Kamera, 3B `.glb`/`.ply` Görüntüleyici ve AR Önizleme) | ⏳ Planlandı |
-| **Aşama 6** | Web Uygulaması (`Vue 3 + Three.js` — Senkronize Yan Yana 3B Kıyaslama Arayüzü) | ⏳ Planlandı |
-| **Aşama 7** | Uçtan Uca Değerlendirme, Demo ve Akademik Makale Derlemesi | ⏳ Planlandı |
+| **Aşama 0** | Proje Tanımı, Kapsam, Gereksinimler ve Hibrit Mimari Kararları | Tamamlandı |
+| **Aşama 1** | Yerel Altyapı, `rembg` Ön İşleme, `Depth Anything V2 → 3B Nokta Bulutu` ve `TripoSR` Adaptörü | Tamamlandı |
+| **Aşama 2** | Google Colab T4 GPU Kurulumu ve Üçlü Model Doğrulama (`Depth`, `TripoSR`, `Zero123++`) | Sırada |
+| **Aşama 3** | Referans 3B Veri Seti (GSO) Üzerinde Nicel/Nitel Akademik Benchmark | Planlandı |
+| **Aşama 4** | Ortak Backend API (`FastAPI`), Asenkron GPU İş Kuyruğu ve İsteğe Bağlı Docker Paketlemesi | Planlandı |
+| **Aşama 5** | Mobil Uygulama (`Flutter` — Kamera, 3B `.glb`/`.ply` Görüntüleyici ve AR Önizleme) | Planlandı |
+| **Aşama 6** | Web Uygulaması (`Vue 3 + Three.js` — Senkronize Yan Yana 3B Kıyaslama Arayüzü) | Planlandı |
+| **Aşama 7** | Uçtan Uca Değerlendirme, Demo ve Akademik Makale Derlemesi | Planlandı |
 
 ---
 
-## Dokümantasyon ve Akademik Raporlar
+## Dokümantasyon
 
-- 📋 **[Proje Analizi ve Gereksinim Dokümanı](docs/01_proje_analizi_ve_gereksinimler.md)** — Bilimsel kapsam, fonksiyonel/fonksiyonel olmayan gereksinimler, sistem mimarisi ve faz planı.
-- 📊 **[İlerleme, Deney ve Sonuç Raporu (Makale Taslak Kaynağı)](docs/02_ilerleme_ve_deney_raporu.md)** — Her aşama sonunda makale formatında güncellenen yöntem formülleri, donanım/sürüm kayıtları, deney metrik tabloları ve bulgular.
+Projenin detaylı teknik gereksinimleri ile **her aşamada elde edilen deneysel sonuçlar, ablasyon bulguları ve makale notları** aşağıdaki dokümanlarda tutulmaktadır:
+
+- **[Proje Analizi ve Gereksinim Dokümanı](docs/01_proje_analizi_ve_gereksinimler.md)** — Kapsam, karşılaştırma metrikleri, fonksiyonel/fonksiyonel olmayan gereksinimler ve teknoloji kararları.
+- **[İlerleme, Deney ve Sonuç Raporu](docs/02_ilerleme_ve_deney_raporu.md)** — Makale formatında sürekli güncellenen yöntem ayrıntıları, deney metrik tabloları, sorun/çözüm kayıtları ve bulgular.
