@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Model caches & heavy outputs
+.model_cache/
+outputs/
+*.ckpt
+*.safetensors
+*.onnx
+*.pth
+*.pt
+
+# Keep sample metadata / small docs if explicitly tracked
+!outputs/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
