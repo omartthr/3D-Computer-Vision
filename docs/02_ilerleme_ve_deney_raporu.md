@@ -10,7 +10,7 @@
 | :--- | :--- | :--- |
 | **Aşama 0:** Proje Tanımı, Kapsam, Gereksinimler ve Mimari Kararlar | 1. Giriş (Problem Tanımı & Amaç), 2. İlgili Çalışmalar Çerçevesi, 3. Mimari Tasarım | Tamamlandı |
 | **Aşama 1:** Yerel Altyapı + Depth→Point Cloud & TripoSR Prototipi | 3. Yöntem (Ön İşleme & Derinlik/Feed-Forward Modeller), 4. Deneysel Kurulum | Tamamlandı |
-| **Aşama 2:** Colab GPU Kurulumu ve Üçlü Model Doğrulama (Zero123++ dahil) | 3. Yöntem (Multi-View Diffusion), 4. Deneysel Kurulum (GPU Ortamı) | Sırada |
+| **Aşama 2:** Colab GPU Kurulumu ve Üçlü Model Doğrulama (Zero123++ dahil) | 3. Yöntem (Multi-View Diffusion), 4. Deneysel Kurulum (GPU Ortamı) | Devam Ediyor (Kod & Notebook Hazır, Colab T4 Koşusu Bekleniyor) |
 | **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Bekliyor |
 | **Aşama 4:** Ortak Backend API (FastAPI) ve Hibrit GPU Kuyruk Mimarisi | 3. Sistem Mimarisi (Uçtan Uca Uygulama Katmanı) | Bekliyor |
 | **Aşama 5:** Mobil Uygulama (Flutter — Kamera, 3B/AR Görüntüleme) | 3. Sistem Mimarisi (Mobil İstemci), 5. Uygulama Çıktıları | Bekliyor |
@@ -140,6 +140,45 @@ Aşağıdaki tablo, yerel CPU ortamında `sample_sneaker.jpg` üzerinde yürüt�
 - **Hesaplama Erişilebilirliği Bulgusu:** `Depth Anything V2 Small` + geri yansıtma hattı, harici GPU'su bulunmayan 8 GB RAM'li standart bir dizüstü bilgisayarda dahi `~1.0–1.5 sn` çıkarım süresi ve `< 1.42 GB` tepe RAM ile `~70,000` noktalı renkli ve normal vektörlü 3B nokta bulutu üretebilmektedir. Bu durum, mobil/uç cihaz destekli hızlı önizleme senaryolarında derinlik tabanlı yaklaşımın belirgin maliyet avantajını nicel olarak kanıtlamaktadır.
 - **Ablasyon Bulgusu (Bağlam Korunmasının Önemi):** Deney 1A ve Deney 1B karşılaştırıldığında, arka planı önceden nötr griye silinmiş görüntünün doğrudan monoküler derinlik modeline verilmesi (1B), modelin alt bölgede yapay bir zemin düzlemi halüsinasyonu üretmesine, nesnenin orta-topuk eğriliğinde hafif büzülmeye (`Z` derinlik açıklığı `0.723 → 0.688`) ve SOR tarafından temizlenen aykırı nokta oranının artmasına (`%1.25 → %1.77`) yol açmıştır. Bu nedenle önerilen ön işleme hattında **derinlik tahmini orijinal sahne bağlamı (`context_rgb`) üzerinde yapılıp yalnızca 3B geri yansıtma aşamasında ön plan maskesi uygulanmalıdır**.
 - **2.5B Açık Kabuk Kısıtının Görsel Kanıtı:** `multiview_preview.png` çıktısının **Üst Görünüm (90°)** ve **Arka Görünüm (180°)** panelleri, monoküler derinlik tabanlı rekonstrüksiyonun görünen ön/yan yüzey geometrisini ve bağcık/doku detaylarını yüksek sadakatle koruduğunu; buna karşın kameraya kapalı olan arka yüzeyin tamamen boş (ince açık kabuk) kaldığını açıkça ortaya koymaktadır. Bu bulgu, Aşama 2'de **TripoSR** ve **Zero123++** gibi 3B önbilgi *(3D prior)* kullanan tam kapalı mesh üreticileriyle yapılacak karşılaştırmanın bilimsel gerekçesini doğrudan desteklemektedir.
+
+---
+
+## Aşama 2 — Google Colab GPU Kurulumu ve Üçlü Model Doğrulama *(Bölüm 2A: Mimari & Notebook Hazırlığı)*
+
+- **Tarih:** 2026-12-14
+- **Durum:** Kod, üçlü kıyaslama motoru, birim testleri (`8/8`) ve tek tıkla çalıştırılabilir Google Colab T4 GPU çalışma defteri hazırlandı; bir sonraki adımda Colab T4 üzerinde çalıştırılıp gerçek GPU metrikleri ve görselleri bu bölümün **Bölüm 2B (Colab T4 GPU Bulguları)** kısmına işlenecektir.
+- **Amaç:**
+  1. `TripoSR` *(Feed-Forward 3B Mesh)* ve `Zero123++ v1.2 + InstantMesh` *(Multi-View Diffusion → 3B Mesh)* hatlarını ortak `BasePipeline` arayüzü altında tam çalışır hâle getirmek.
+  2. Google Colab T4 (15–16 GB VRAM) ortamında derleme/bellek (OOM) kaynaklı kırılmaları önleyecek mühendislik çözümlerini (`skimage` Marching Cubes yedeği, alt-süreç bellek yalıtımı, `nvidia-smi` VRAM izleyici) eklemek.
+  3. Üç modelin aynı `rembg` ön işleme çıktısı üzerinden art arda koşup otomatik **yan yana karşılaştırma görseli (`comparison_grid.png`)** ve **makale uyumlu metrik tablosu (`comparison_table.md`)** üretmesini sağlamak.
+
+### Yöntem / Uygulanan Adımlar
+
+1. **`TripoSRPipeline` GPU/Colab Güçlendirmesi (`ai_engine/pipelines/triposr_pipeline.py`):**
+   - TripoSR deposu (`/content/TripoSR`, `third_party/TripoSR` veya `--tsr-dir`) otomatik algılanır.
+   - Colab'ın güncel CUDA/PyTorch sürümlerinde `torchmcubes` C++ eklentisinin derleme hatası vermesini önlemek amacıyla çalışma zamanında otomatik devreye giren `scikit-image` tabanlı `torchmcubes` uyumluluk katmanı (`_install_torchmcubes_shim_if_needed`) eklendi ve sentetik 3B küre SDF alanı üzerinde doğrulandı.
+   - Çıktı mesh birim küpe (`[-0.5, 0.5]`) normalize edilip `.glb`, `.obj` ve 4 açılı `multiview_preview.png` olarak dışa aktarılır.
+
+2. **`Zero123Pipeline` Tam Uygulaması (`ai_engine/pipelines/zero123_pipeline.py`):**
+   - İki modlu mimari geliştirildi:
+     - **`instantmesh` modu (varsayılan):** `TencentARC/InstantMesh` (`run.py --no_rembg`) izole bir alt süreçte çalıştırılır. Ön işleme ortak `ImagePreprocessor` tarafından yapıldığından `--no_rembg` bayrağıyla üç modelin de birebir aynı segmente edilmiş nesne girdisini alması garanti edilir. Alt süreç izolasyonu, T4 15 GB VRAM üzerinde Zero123++ difüzyon aşaması ile InstantMesh FlexiCubes LRM aşaması arasında GPU belleğinin tamamen serbest bırakılmasını sağlar.
+     - **`multiview_only` yedek modu:** InstantMesh kurulu değilse `diffusers` üzerinden doğrudan `sudo-ai/zero123plus-v1.2` (`fp16`, `EulerAncestralDiscreteScheduler`) çalıştırılarak 6 açılı tutarlı görünüm üretilir.
+   - Alt süreç boyunca 250 ms aralıkla `nvidia-smi` sorgulayan `_SubprocessVRAMMonitor` ile gerçek tepe GPU VRAM tüketimi ölçülür; üretilen `.obj` dosyası birim küpe normalize edilerek `.glb`, `.obj`, `zero123_multiview_grid.png` ve 4 açılı `multiview_preview.png` olarak kaydedilir.
+
+3. **Üçlü Kıyaslama ve Raporlama Modülü (`ai_engine/compare.py` & `ai_engine/cli.py`):**
+   - `ai_engine.cli` çoklu hat (`--pipelines depth_pointcloud triposr zero123 --compare`) çalıştırıldığında modelleri sırayla yürütüp her model bitiminde `unload()` / `torch.cuda.empty_cache()` ile VRAM'i temizler ve otomatik olarak `comparison_grid.png` ile `comparison_table.md` dosyalarını üretir.
+
+4. **Tekrarlanabilir Colab T4 Çalışma Defteri (`notebooks/stage2_colab_3way_validation.ipynb` & `requirements-colab.txt`):**
+   - Colab'ın hazır CUDA PyTorch sürümünü bozmadan bağımlılıkları, `TripoSR`, `InstantMesh` ve `nvdiffrast` (`--no-build-isolation`) kurulumlarını yapan, 3 modeli `sample_sneaker.jpg` üzerinde çalıştırıp sonuçları tek ZIP arşivi (`stage2_colab_t4_results.zip`) olarak indiren uçtan uca notebook oluşturuldu.
+
+### Yerel Doğrulama Sonuçları (Bölüm 2A)
+- Genişletilen birim test paketi (`tests/test_ai_engine.py`) üzerinde **8/8 test başarıyla geçti**:
+  - `test_binary_ply_roundtrip_trimesh`, `test_statistical_outlier_removal_removes_spikes`, `test_voxel_downsample_reduces_points`, `test_grid_normals_face_camera`, `test_triposr_readiness_and_mcubes_shim`, `test_zero123_readiness_and_cpu_skip`, `test_comparison_markdown_and_artifacts`, `test_colab_notebook_is_valid_json`.
+- `ai_engine/compare.py` gerçek Aşama 1 çıktısı (`outputs/stage1_exp1a_context`) üzerinde çalıştırılarak `comparison_table.md` ve `comparison_grid.png` üretimi doğrulandı.
+
+### Bölüm 2B — Google Colab T4 GPU Deney Bulguları *(Colab Koşusu Sonrası Doldurulacak)*
+- **Hedef Test Görüntüsü:** `data/samples/sample_sneaker.jpg` (ve isteğe bağlı ek nesne)
+- **Ölçülecek Metrikler:** Depth Anything V2 (CUDA) vs. TripoSR (CUDA) vs. Zero123++ + InstantMesh (CUDA) için çıkarım süresi (sn), tepe VRAM (MB), nokta/vertex/face sayısı, watertight durumu, dosya boyutu (MB) ve 0°/45°/90°/180° görsel nitel değerlendirme.
 
 ---
 

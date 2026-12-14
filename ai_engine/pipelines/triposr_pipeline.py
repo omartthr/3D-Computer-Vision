@@ -1,9 +1,17 @@
-"""Feed-Forward Single-Image 3D Mesh Reconstruction adapter for TripoSR."""
+"""Feed-Forward Single-Image 3D Mesh Reconstruction adapter for TripoSR.
+
+Includes an automatic scikit-image Marching Cubes shim when `torchmcubes`
+cannot be compiled on a given CUDA/PyTorch combination, ensuring reliable
+execution on Google Colab T4 GPUs as well as local machines.
+"""
 
 from __future__ import annotations
 
 import importlib.util
+import os
+import sys
 import time
+import types
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -22,12 +30,63 @@ from ai_engine.pipelines.base import BasePipeline
 from ai_engine.schemas import GeometryStats, InferenceResult, PreprocessResult, SystemMetrics
 
 
+def _ensure_tsr_on_path(repo_dir: Optional[str | Path] = None) -> Optional[Path]:
+    """Add TripoSR repository directory to sys.path if present in common locations."""
+    candidates = []
+    if repo_dir:
+        candidates.append(Path(repo_dir))
+    env_dir = os.environ.get("TRIPOSR_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir))
+    candidates.extend(
+        [
+            Path("third_party/TripoSR"),
+            Path("/content/TripoSR"),
+            Path.home() / "TripoSR",
+        ]
+    )
+    for cand in candidates:
+        if (cand / "tsr").is_dir():
+            resolved = str(cand.resolve())
+            if resolved not in sys.path:
+                sys.path.insert(0, resolved)
+            return cand.resolve()
+    return None
+
+
+def _install_torchmcubes_shim_if_needed() -> str:
+    """Register a scikit-image backed `torchmcubes` module if native torchmcubes is missing."""
+    if importlib.util.find_spec("torchmcubes") is not None:
+        return "torchmcubes"
+
+    if importlib.util.find_spec("skimage") is None:
+        raise RuntimeError(
+            "Marching Cubes kütüphanesi bulunamadı (torchmcubes veya scikit-image gerekli)."
+        )
+
+    from skimage.measure import marching_cubes as sk_marching_cubes
+
+    shim = types.ModuleType("torchmcubes")
+
+    def marching_cubes(vol: torch.Tensor, thresh: float):
+        vol_np = vol.detach().float().cpu().numpy()
+        verts, faces, _, _ = sk_marching_cubes(vol_np, level=float(thresh))
+        return (
+            torch.from_numpy(np.ascontiguousarray(verts, dtype=np.float32)),
+            torch.from_numpy(np.ascontiguousarray(faces, dtype=np.int64)),
+        )
+
+    shim.marching_cubes = marching_cubes  # type: ignore[attr-defined]
+    sys.modules["torchmcubes"] = shim
+    return "skimage_shim"
+
+
 class TripoSRPipeline(BasePipeline):
     """Adapter for stabilityai/TripoSR (Feed-Forward LRM-based 3D Mesh generator)."""
 
     name = "triposr"
     paradigm = "Feed-Forward 3D Generation (Closed Mesh)"
-    requires_gpu = False  # Runs on CPU technically, but requires >=6GB free RAM & is slow on CPU
+    requires_gpu = False
 
     def __init__(
         self,
@@ -35,6 +94,7 @@ class TripoSRPipeline(BasePipeline):
         device: Optional[str] = None,
         mc_resolution: Optional[int] = None,
         chunk_size: Optional[int] = None,
+        tsr_repo_dir: Optional[str | Path] = None,
         min_cpu_free_ram_gb: float = 3.5,
         allow_low_ram: bool = False,
         export_preview: bool = True,
@@ -43,14 +103,21 @@ class TripoSRPipeline(BasePipeline):
         self.model_id = model_id
         self.mc_resolution = mc_resolution if mc_resolution is not None else (256 if self.device == "cuda" else 128)
         self.chunk_size = chunk_size if chunk_size is not None else (8192 if self.device == "cuda" else 2048)
+        self.tsr_repo_dir = tsr_repo_dir
         self.min_cpu_free_ram_gb = min_cpu_free_ram_gb
         self.allow_low_ram = allow_low_ram
         self.export_preview = export_preview
         self._model = None
+        self._mc_backend: str = "unknown"
 
-    @staticmethod
-    def check_readiness(device: Optional[str] = None) -> Dict[str, Any]:
-        """Inspect local environment readiness for running TripoSR."""
+    @classmethod
+    def check_readiness(
+        cls,
+        device: Optional[str] = None,
+        tsr_repo_dir: Optional[str | Path] = None,
+    ) -> Dict[str, Any]:
+        """Inspect environment readiness for running TripoSR."""
+        found_repo = _ensure_tsr_on_path(tsr_repo_dir)
         dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
         vm = psutil.virtual_memory()
         has_tsr = importlib.util.find_spec("tsr") is not None
@@ -63,6 +130,7 @@ class TripoSRPipeline(BasePipeline):
             "cuda_available": bool(torch.cuda.is_available()),
             "ram_total_gb": round(vm.total / (1024**3), 2),
             "ram_available_gb": round(vm.available / (1024**3), 2),
+            "tsr_repo_dir": str(found_repo) if found_repo else None,
             "has_tsr_package": has_tsr,
             "has_torchmcubes": has_torchmcubes,
             "has_skimage_fallback": has_skimage,
@@ -74,15 +142,12 @@ class TripoSRPipeline(BasePipeline):
         if self._loaded and self._model is not None:
             return 0.0
 
-        readiness = self.check_readiness(self.device)
+        readiness = self.check_readiness(self.device, self.tsr_repo_dir)
         if not readiness["has_tsr_package"]:
             raise RuntimeError(
                 "TripoSR ('tsr' paketi) bu ortamda kurulu değil. "
-                "Kurulum için: TripoSR deposunu klonlayıp kurun veya Aşama 2 Colab GPU ortamında çalıştırın."
-            )
-        if not (readiness["has_torchmcubes"] or readiness["has_skimage_fallback"] or readiness["has_pymcubes_fallback"]):
-            raise RuntimeError(
-                "Marching Cubes kütüphanesi bulunamadı (torchmcubes / scikit-image / PyMCubes gerekli)."
+                "Kurulum için: TripoSR deposunu third_party/TripoSR veya /content/TripoSR altına klonlayın "
+                "ya da Aşama 2 Colab GPU notebook'unu çalıştırın."
             )
         if self.device == "cpu" and not self.allow_low_ram:
             avail_gb = readiness["ram_available_gb"]
@@ -92,6 +157,8 @@ class TripoSRPipeline(BasePipeline):
                     f"(Mevcut boş: {avail_gb:.2f} GB, minimum önerilen: {self.min_cpu_free_ram_gb:.2f} GB). "
                     "OOM riskini önlemek için Colab GPU (T4 16GB+) ortamında çalıştırın veya --allow-low-ram kullanın."
                 )
+
+        self._mc_backend = _install_torchmcubes_shim_if_needed()
 
         t0 = time.perf_counter()
         from tsr.system import TSR
@@ -111,7 +178,7 @@ class TripoSRPipeline(BasePipeline):
         super().unload()
 
     @staticmethod
-    def _save_mesh_multiview(mesh: trimesh.Trimesh, out_path: Path, max_points: int = 25000) -> None:
+    def _save_mesh_multiview(mesh: trimesh.Trimesh, out_path: Path, max_points: int = 30000) -> None:
         """Sample surface points with vertex colors and render 4 canonical views."""
         pts = np.asarray(mesh.vertices)
         if hasattr(mesh.visual, "vertex_colors") and mesh.visual.vertex_colors is not None:
@@ -136,7 +203,7 @@ class TripoSRPipeline(BasePipeline):
         limit = 0.55
         for i, (title, elev, azim) in enumerate(views, start=1):
             ax = fig.add_subplot(2, 2, i, projection="3d")
-            ax.scatter(x, y, z, c=cols, s=1.2, linewidths=0, depthshade=False)
+            ax.scatter(x, y, z, c=cols, s=1.4, linewidths=0, depthshade=False)
             ax.view_init(elev=elev, azim=azim)
             ax.set_xlim(-limit, limit)
             ax.set_ylim(-limit, limit)
@@ -153,7 +220,7 @@ class TripoSRPipeline(BasePipeline):
         out_dir = Path(output_dir) / self.name
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        hyperparams = {
+        hyperparams: Dict[str, Any] = {
             "model_id": self.model_id,
             "mc_resolution": self.mc_resolution,
             "chunk_size": self.chunk_size,
@@ -163,16 +230,23 @@ class TripoSRPipeline(BasePipeline):
         try:
             with track_resources() as mon:
                 load_sec = self.load()
+                hyperparams["marching_cubes_backend"] = self._mc_backend
 
                 img = Image.open(preprocess.rgb_on_bg_path).convert("RGB")
                 t_inf0 = time.perf_counter()
                 with torch.no_grad():
                     scene_codes = self._model([img], device=self.device)
-                    meshes = self._model.extract_mesh(
-                        scene_codes,
-                        has_vertex_color=True,
-                        resolution=self.mc_resolution,
-                    )
+                    try:
+                        meshes = self._model.extract_mesh(
+                            scene_codes,
+                            has_vertex_color=True,
+                            resolution=self.mc_resolution,
+                        )
+                    except TypeError:
+                        # Older TripoSR signatures without has_vertex_color kwarg
+                        meshes = self._model.extract_mesh(scene_codes, resolution=self.mc_resolution)
+                if self.device == "cuda":
+                    torch.cuda.synchronize()
                 inference_sec = time.perf_counter() - t_inf0
 
                 t_post0 = time.perf_counter()

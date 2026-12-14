@@ -1,16 +1,108 @@
-"""Multi-View Diffusion (Zero123++ / InstantMesh) adapter placeholder for Phase 2 (Colab GPU)."""
+"""Multi-View Diffusion (Zero123++ v1.2 + InstantMesh) 3D Reconstruction pipeline.
+
+Supports two execution modes on CUDA GPU (12-16GB+ VRAM, e.g. Google Colab T4/L4):
+1. `instantmesh` (default): Runs TencentARC/InstantMesh (`run.py --no_rembg`) which
+   generates 6 consistent multi-view images via Zero123++ v1.2 and reconstructs a
+   closed, textured/vertex-colored 3D mesh via FlexiCubes LRM, then standardizes
+   the output into unit-normalized `.glb` and `.obj` plus 4-view preview.
+2. `multiview_only`: Runs `sudo-ai/zero123plus-v1.2` via HuggingFace `diffusers`
+   directly to produce the 6-view consistent grid (useful when InstantMesh is not
+   installed or for standalone multi-view inspection).
+"""
 
 from __future__ import annotations
 
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
+import matplotlib
+import numpy as np
+import torch
+import trimesh
+from PIL import Image
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from ai_engine.metrics import file_size_mb, track_resources
 from ai_engine.pipelines.base import BasePipeline
-from ai_engine.schemas import InferenceResult, PreprocessResult
+from ai_engine.schemas import GeometryStats, InferenceResult, PreprocessResult, SystemMetrics
+
+
+def _find_instantmesh_repo(repo_dir: Optional[str | Path] = None) -> Optional[Path]:
+    """Locate TencentARC/InstantMesh checkout in explicit or standard Colab paths."""
+    candidates = []
+    if repo_dir:
+        candidates.append(Path(repo_dir))
+    env_dir = os.environ.get("INSTANTMESH_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir))
+    candidates.extend(
+        [
+            Path("third_party/InstantMesh"),
+            Path("/content/InstantMesh"),
+            Path.home() / "InstantMesh",
+        ]
+    )
+    for cand in candidates:
+        if (cand / "run.py").is_file() and (cand / "configs").is_dir():
+            return cand.resolve()
+    return None
+
+
+def _query_nvidia_smi_vram_mb() -> Optional[float]:
+    """Query current GPU memory usage in MB via nvidia-smi (captures subprocess VRAM)."""
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+        )
+        vals = [float(line.strip()) for line in out.strip().splitlines() if line.strip()]
+        return max(vals) if vals else None
+    except Exception:
+        return None
+
+
+class _SubprocessVRAMMonitor:
+    """Polls nvidia-smi while an external GPU subprocess (InstantMesh run.py) executes."""
+
+    def __init__(self, poll_sec: float = 0.25) -> None:
+        self._poll_sec = poll_sec
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self.peak_vram_mb: Optional[float] = None
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            v = _query_nvidia_smi_vram_mb()
+            if v is not None and (self.peak_vram_mb is None or v > self.peak_vram_mb):
+                self.peak_vram_mb = v
+            time.sleep(self._poll_sec)
+
+    def __enter__(self) -> "_SubprocessVRAMMonitor":
+        self.peak_vram_mb = _query_nvidia_smi_vram_mb()
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *args) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
 
 
 class Zero123Pipeline(BasePipeline):
-    """Placeholder interface for Zero123++ + InstantMesh (CUDA GPU 12-16GB+ VRAM required)."""
+    """Multi-View Diffusion (Zero123++ v1.2) + InstantMesh 3D Mesh reconstruction pipeline."""
 
     name = "zero123_instantmesh"
     paradigm = "Multi-View Diffusion -> 3D Mesh (Closed Mesh)"
@@ -20,25 +112,375 @@ class Zero123Pipeline(BasePipeline):
         self,
         model_id: str = "sudo-ai/zero123plus-v1.2 + TencentARC/InstantMesh",
         device: Optional[str] = None,
+        instantmesh_dir: Optional[str | Path] = None,
+        config_name: str = "instant-mesh-large.yaml",
+        diffusion_steps: int = 75,
+        guidance_scale: float = 4.0,
+        export_texmap: bool = False,
+        seed: int = 42,
+        mode: str = "auto",  # "auto" | "instantmesh" | "multiview_only"
+        export_preview: bool = True,
     ) -> None:
         super().__init__(device=device)
         self.model_id = model_id
+        self.instantmesh_dir = instantmesh_dir
+        self.config_name = config_name
+        self.diffusion_steps = diffusion_steps
+        self.guidance_scale = guidance_scale
+        self.export_texmap = export_texmap
+        self.seed = seed
+        self.mode = mode
+        self.export_preview = export_preview
+        self._diffusers_pipe = None
+
+    @classmethod
+    def check_readiness(
+        cls,
+        instantmesh_dir: Optional[str | Path] = None,
+    ) -> Dict[str, Any]:
+        """Inspect CUDA GPU, InstantMesh repository, and diffusers readiness."""
+        cuda_ok = bool(torch.cuda.is_available())
+        vram_gb = None
+        gpu_name = None
+        if cuda_ok:
+            props = torch.cuda.get_device_properties(0)
+            vram_gb = round(props.total_memory / (1024**3), 2)
+            gpu_name = props.name
+
+        repo = _find_instantmesh_repo(instantmesh_dir)
+        has_diffusers = importlib.util.find_spec("diffusers") is not None
+        has_nvdiffrast = importlib.util.find_spec("nvdiffrast") is not None
+
+        return {
+            "cuda_available": cuda_ok,
+            "gpu_name": gpu_name,
+            "gpu_vram_gb": vram_gb,
+            "instantmesh_repo_dir": str(repo) if repo else None,
+            "has_diffusers": has_diffusers,
+            "has_nvdiffrast": has_nvdiffrast,
+            "ready_for_instantmesh": bool(cuda_ok and repo is not None and has_diffusers),
+            "ready_for_multiview_only": bool(cuda_ok and has_diffusers),
+        }
 
     def load(self) -> float:
-        raise RuntimeError(
-            "Zero123++ (+ InstantMesh) en az 12-16 GB CUDA VRAM gerektirir ve "
-            "Aşama 2 kapsamında Google Colab GPU ortamında aktive edilecektir."
-        )
+        if self.device != "cuda" or not torch.cuda.is_available():
+            raise RuntimeError(
+                "Zero123++ (+ InstantMesh) CUDA GPU (12-16GB+ VRAM) gerektirir; "
+                "yerel CPU ortamında çalıştırılamaz."
+            )
+        return 0.0
 
-    def run(self, preprocess: PreprocessResult, output_dir: str | Path) -> InferenceResult:
+    def unload(self) -> None:
+        self._diffusers_pipe = None
+        super().unload()
+
+    @staticmethod
+    def _save_mesh_multiview(mesh: trimesh.Trimesh, out_path: Path, max_points: int = 30000) -> None:
+        """Sample surface vertices/faces with colors and render 4 canonical viewpoints."""
+        try:
+            pts, face_idx = trimesh.sample.sample_surface(mesh, count=min(max_points, max(5000, len(mesh.faces) * 2)))
+            if hasattr(mesh.visual, "vertex_colors") and mesh.visual.vertex_colors is not None and len(mesh.visual.vertex_colors) == len(mesh.vertices):
+                v_cols = np.asarray(mesh.visual.vertex_colors)[:, :3] / 255.0
+                # Map sampled face centroid color from first vertex of each sampled face
+                cols = v_cols[mesh.faces[face_idx, 0]]
+            elif hasattr(mesh.visual, "to_color"):
+                vc = mesh.visual.to_color()
+                if hasattr(vc, "vertex_colors") and vc.vertex_colors is not None and len(vc.vertex_colors) == len(mesh.vertices):
+                    v_cols = np.asarray(vc.vertex_colors)[:, :3] / 255.0
+                    cols = v_cols[mesh.faces[face_idx, 0]]
+                else:
+                    cols = np.full((len(pts), 3), 0.65)
+            else:
+                cols = np.full((len(pts), 3), 0.65)
+        except Exception:
+            pts = np.asarray(mesh.vertices)
+            cols = np.full((len(pts), 3), 0.65)
+
+        if len(pts) > max_points:
+            rng = np.random.default_rng(42)
+            idx = rng.choice(len(pts), size=max_points, replace=False)
+            pts = pts[idx]
+            cols = cols[idx]
+
+        x, y, z = pts[:, 0], -pts[:, 2], pts[:, 1]
+        views = [
+            ("Ön Görünüm (0°)", 10, -90),
+            ("Çapraz Yan (45°)", 15, -45),
+            ("Üst Görünüm (90°)", 85, -90),
+            ("Arka Görünüm (180° — Tam 3B)", 10, 90),
+        ]
+        fig = plt.figure(figsize=(10, 8), dpi=150)
+        limit = 0.55
+        for i, (title, elev, azim) in enumerate(views, start=1):
+            ax = fig.add_subplot(2, 2, i, projection="3d")
+            ax.scatter(x, y, z, c=cols, s=1.4, linewidths=0, depthshade=False)
+            ax.view_init(elev=elev, azim=azim)
+            ax.set_xlim(-limit, limit)
+            ax.set_ylim(-limit, limit)
+            ax.set_zlim(-limit, limit)
+            ax.set_title(title, fontsize=10)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.set_zticks([])
+        plt.tight_layout()
+        fig.savefig(out_path, bbox_inches="tight")
+        plt.close(fig)
+
+    def _run_instantmesh_subprocess(
+        self,
+        repo: Path,
+        preprocess: PreprocessResult,
+        out_dir: Path,
+        hyperparams: Dict[str, Any],
+    ) -> InferenceResult:
+        """Execute InstantMesh run.py cleanly in an isolated GPU process (optimal for 15GB T4 VRAM)."""
+        raw_out = out_dir / "instantmesh_raw"
+        raw_out.mkdir(parents=True, exist_ok=True)
+
+        cfg_path = repo / "configs" / self.config_name
+        if not cfg_path.exists():
+            # Graceful fallback to instant-mesh-base.yaml if large config is missing
+            alt = repo / "configs" / "instant-mesh-base.yaml"
+            if alt.exists():
+                cfg_path = alt
+                hyperparams["config_name"] = alt.name
+            else:
+                raise FileNotFoundError(f"InstantMesh config dosyası bulunamadı: {cfg_path}")
+
+        input_rgba = Path(preprocess.rgba_path).resolve()
+        cmd = [
+            sys.executable,
+            str(repo / "run.py"),
+            str(cfg_path),
+            str(input_rgba),
+            "--output_path",
+            str(raw_out.resolve()),
+            "--diffusion_steps",
+            str(self.diffusion_steps),
+            "--seed",
+            str(self.seed),
+            "--no_rembg",
+        ]
+        if self.export_texmap:
+            cmd.append("--export_texmap")
+
+        # Free any cached CUDA tensors in parent process before spawning InstantMesh
+        torch.cuda.empty_cache()
+
+        t0 = time.perf_counter()
+        with track_resources() as mon, _SubprocessVRAMMonitor() as vram_mon:
+            proc = subprocess.run(
+                cmd,
+                cwd=str(repo),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                check=False,
+            )
+            inference_sec = time.perf_counter() - t0
+
+            log_path = out_dir / "instantmesh_run.log"
+            log_path.write_text(proc.stdout or "", encoding="utf-8", errors="replace")
+
+            if proc.returncode != 0:
+                tail = "\n".join((proc.stdout or "").splitlines()[-25:])
+                raise RuntimeError(
+                    f"InstantMesh run.py exit code {proc.returncode}. Son log satırları:\n{tail}"
+                )
+
+            t_post0 = time.perf_counter()
+            obj_candidates = sorted(raw_out.rglob("*.obj"))
+            if not obj_candidates:
+                raise FileNotFoundError(f"InstantMesh çıktısında .obj dosyası bulunamadı ({raw_out}).")
+            src_obj = obj_candidates[0]
+
+            # Copy generated 6-view Zero123++ grid if produced
+            mv_candidates = [p for p in sorted(raw_out.rglob("*.png")) if "images" in p.parts]
+            mv_grid_dst = out_dir / "zero123_multiview_grid.png"
+            has_mv_grid = False
+            if mv_candidates:
+                shutil.copy2(mv_candidates[0], mv_grid_dst)
+                has_mv_grid = True
+
+            # Load reconstructed mesh, normalize into unit cube [-0.5, 0.5], export standardized GLB & OBJ
+            loaded = trimesh.load(str(src_obj), force="mesh")
+            if isinstance(loaded, trimesh.Scene):
+                mesh = trimesh.util.concatenate(tuple(loaded.geometry.values()))
+            else:
+                mesh = loaded
+
+            bounds = mesh.bounds
+            center = (bounds[0] + bounds[1]) / 2.0
+            mesh.apply_translation(-center)
+            max_extent = float(np.max(mesh.extents))
+            if max_extent > 1e-6:
+                mesh.apply_scale(1.0 / max_extent)
+
+            glb_path = out_dir / "mesh.glb"
+            obj_path = out_dir / "mesh.obj"
+            preview_path = out_dir / "multiview_preview.png"
+
+            mesh.export(str(glb_path))
+            mesh.export(str(obj_path))
+            if self.export_preview:
+                self._save_mesh_multiview(mesh, preview_path)
+            post_sec = time.perf_counter() - t_post0
+
+        output_files = {
+            "mesh_glb": str(glb_path),
+            "mesh_obj": str(obj_path),
+            "run_log": str(log_path),
+        }
+        if has_mv_grid:
+            output_files["multiview_grid_png"] = str(mv_grid_dst)
+        if self.export_preview:
+            output_files["multiview_preview_png"] = str(preview_path)
+
         return InferenceResult(
             pipeline_name=self.name,
             model_id=self.model_id,
             paradigm=self.paradigm,
-            status="skipped",
-            hyperparameters={"model_id": self.model_id, "requires_gpu": True},
-            error_message=(
-                "Zero123++ (+ InstantMesh) CUDA GPU (12-16GB+ VRAM) gerektirir; "
-                "yerel CPU ortamında atlandı (Aşama 2 - Google Colab T4/L4 hedefi)."
+            status="success",
+            output_files=output_files,
+            system_metrics=SystemMetrics(
+                device="cuda",
+                model_load_sec=0.0,  # Included in subprocess wall time
+                inference_sec=round(inference_sec, 4),
+                postprocess_sec=round(post_sec, 4),
+                total_sec=round(mon.elapsed_sec, 4),
+                peak_ram_mb=round(mon.peak_ram_mb, 2),
+                ram_delta_mb=round(mon.ram_delta_mb, 2),
+                peak_vram_mb=round(vram_mon.peak_vram_mb, 2) if vram_mon.peak_vram_mb is not None else None,
             ),
+            geometry_stats=GeometryStats(
+                output_type="mesh",
+                num_vertices=int(len(mesh.vertices)),
+                num_faces=int(len(mesh.faces)),
+                is_watertight=bool(mesh.is_watertight),
+                bbox_extents=[round(float(v), 4) for v in mesh.extents],
+                primary_file_size_mb=file_size_mb(glb_path),
+            ),
+            hyperparameters=hyperparams,
         )
+
+    def _run_multiview_only(
+        self,
+        preprocess: PreprocessResult,
+        out_dir: Path,
+        hyperparams: Dict[str, Any],
+    ) -> InferenceResult:
+        """Fallback: run sudo-ai/zero123plus-v1.2 directly to synthesize 6 consistent novel views."""
+        from diffusers import DiffusionPipeline, EulerAncestralDiscreteScheduler
+
+        with track_resources() as mon:
+            t_load0 = time.perf_counter()
+            pipe = DiffusionPipeline.from_pretrained(
+                "sudo-ai/zero123plus-v1.2",
+                custom_pipeline="zero123plus",
+                torch_dtype=torch.float16,
+            ).to("cuda")
+            pipe.scheduler = EulerAncestralDiscreteScheduler.from_config(
+                pipe.scheduler.config,
+                timestep_spacing="trailing",
+            )
+            load_sec = time.perf_counter() - t_load0
+
+            img = Image.open(preprocess.rgb_on_bg_path).convert("RGB").resize((320, 320), Image.Resampling.LANCZOS)
+            gen = torch.Generator(device="cuda").manual_seed(self.seed)
+
+            t_inf0 = time.perf_counter()
+            with torch.inference_mode():
+                mv_grid = pipe(
+                    img,
+                    num_inference_steps=self.diffusion_steps,
+                    guidance_scale=self.guidance_scale,
+                    generator=gen,
+                ).images[0]
+            torch.cuda.synchronize()
+            inference_sec = time.perf_counter() - t_inf0
+
+            t_post0 = time.perf_counter()
+            grid_path = out_dir / "zero123_multiview_grid.png"
+            mv_grid.save(grid_path)
+            post_sec = time.perf_counter() - t_post0
+
+            del pipe
+            torch.cuda.empty_cache()
+
+        return InferenceResult(
+            pipeline_name=self.name,
+            model_id="sudo-ai/zero123plus-v1.2 (multiview_only)",
+            paradigm="Multi-View Diffusion (6-View Synthesis Only)",
+            status="success",
+            output_files={"multiview_grid_png": str(grid_path)},
+            system_metrics=SystemMetrics(
+                device="cuda",
+                model_load_sec=round(load_sec, 4),
+                inference_sec=round(inference_sec, 4),
+                postprocess_sec=round(post_sec, 4),
+                total_sec=round(mon.elapsed_sec, 4),
+                peak_ram_mb=round(mon.peak_ram_mb, 2),
+                ram_delta_mb=round(mon.ram_delta_mb, 2),
+                peak_vram_mb=round(mon.peak_vram_mb, 2) if mon.peak_vram_mb is not None else None,
+            ),
+            geometry_stats=GeometryStats(
+                output_type="multiview_images",
+                primary_file_size_mb=file_size_mb(grid_path),
+            ),
+            hyperparameters=hyperparams,
+        )
+
+    def run(self, preprocess: PreprocessResult, output_dir: str | Path) -> InferenceResult:
+        out_dir = Path(output_dir) / self.name
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        hyperparams: Dict[str, Any] = {
+            "model_id": self.model_id,
+            "config_name": self.config_name,
+            "diffusion_steps": self.diffusion_steps,
+            "guidance_scale": self.guidance_scale,
+            "export_texmap": self.export_texmap,
+            "seed": self.seed,
+            "mode": self.mode,
+            "requires_gpu": True,
+        }
+
+        if self.device != "cuda" or not torch.cuda.is_available():
+            return InferenceResult(
+                pipeline_name=self.name,
+                model_id=self.model_id,
+                paradigm=self.paradigm,
+                status="skipped",
+                hyperparameters=hyperparams,
+                error_message=(
+                    "Zero123++ (+ InstantMesh) CUDA GPU (12-16GB+ VRAM) gerektirir; "
+                    "yerel CPU ortamında atlandı (Aşama 2 — Google Colab T4/L4 hedefi)."
+                ),
+            )
+
+        try:
+            repo = _find_instantmesh_repo(self.instantmesh_dir)
+            effective_mode = self.mode
+            if effective_mode == "auto":
+                effective_mode = "instantmesh" if repo is not None else "multiview_only"
+            hyperparams["effective_mode"] = effective_mode
+
+            if effective_mode == "instantmesh":
+                if repo is None:
+                    raise RuntimeError(
+                        "InstantMesh deposu bulunamadı. Lütfen third_party/InstantMesh veya "
+                        "/content/InstantMesh dizinine klonlayın."
+                    )
+                return self._run_instantmesh_subprocess(repo, preprocess, out_dir, hyperparams)
+
+            return self._run_multiview_only(preprocess, out_dir, hyperparams)
+
+        except Exception as exc:
+            return InferenceResult(
+                pipeline_name=self.name,
+                model_id=self.model_id,
+                paradigm=self.paradigm,
+                status="failed",
+                hyperparameters=hyperparams,
+                error_message=f"{type(exc).__name__}: {exc}",
+            )

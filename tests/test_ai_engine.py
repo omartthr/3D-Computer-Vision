@@ -1,19 +1,22 @@
-"""Unit tests for Stage 1 AI Engine components."""
+"""Unit tests for Stage 1 & Stage 2 AI Engine components."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
+import torch
 import trimesh
 
+from ai_engine.compare import format_comparison_markdown, generate_comparison_artifacts
 from ai_engine.pipelines.depth_pointcloud import (
     _compute_grid_normals,
     _statistical_outlier_removal_scipy,
     _voxel_downsample_numpy,
     _write_binary_ply,
 )
-from ai_engine.pipelines.triposr_pipeline import TripoSRPipeline
+from ai_engine.pipelines.triposr_pipeline import TripoSRPipeline, _install_torchmcubes_shim_if_needed
 from ai_engine.pipelines.zero123_pipeline import Zero123Pipeline
 from ai_engine.schemas import PreprocessResult
 
@@ -71,15 +74,32 @@ def test_grid_normals_face_camera() -> None:
     assert np.all(nrms[:, :, 2] >= 0.0)
 
 
-def test_triposr_readiness_check() -> None:
+def test_triposr_readiness_and_mcubes_shim() -> None:
     info = TripoSRPipeline.check_readiness()
     assert "device" in info
     assert "ram_total_gb" in info
     assert "has_tsr_package" in info
     assert "ready_for_inference" in info
 
+    backend = _install_torchmcubes_shim_if_needed()
+    assert backend in {"torchmcubes", "skimage_shim"}
+    import torchmcubes
 
-def test_zero123_skips_gracefully_on_cpu(tmp_path: Path) -> None:
+    # Verify marching cubes on a synthetic 3D sphere field
+    grid = np.linspace(-1.0, 1.0, 24, dtype=np.float32)
+    X, Y, Z = np.meshgrid(grid, grid, grid, indexing="ij")
+    vol = torch.from_numpy(0.6 - np.sqrt(X**2 + Y**2 + Z**2))
+    verts, faces = torchmcubes.marching_cubes(vol, 0.0)
+    assert verts.ndim == 2 and verts.shape[1] == 3 and len(verts) > 50
+    assert faces.ndim == 2 and faces.shape[1] == 3 and len(faces) > 50
+
+
+def test_zero123_readiness_and_cpu_skip(tmp_path: Path) -> None:
+    info = Zero123Pipeline.check_readiness()
+    assert "cuda_available" in info
+    assert "ready_for_instantmesh" in info
+    assert "ready_for_multiview_only" in info
+
     dummy_pp = PreprocessResult(
         input_path="dummy.jpg",
         original_size=(512, 512),
@@ -98,3 +118,75 @@ def test_zero123_skips_gracefully_on_cpu(tmp_path: Path) -> None:
     res = pipe.run(dummy_pp, tmp_path)
     assert res.status == "skipped"
     assert res.error_message is not None
+
+
+def test_comparison_markdown_and_artifacts(tmp_path: Path) -> None:
+    sample_report = {
+        "environment": {"gpu_name": "Tesla T4", "cpu_logical_cores": 2, "ram_total_gb": 12.7},
+        "preprocessing": {
+            "input_path": "data/samples/sample_sneaker.jpg",
+            "original_size": [1152, 864],
+            "processed_size": [512, 512],
+            "rembg_model": "u2net",
+            "elapsed_sec": 1.2,
+            "foreground_coverage": 0.223,
+            "rgba_path": "",
+        },
+        "pipelines": [
+            {
+                "pipeline_name": "depth_pointcloud",
+                "paradigm": "Monocular Depth -> Point Cloud (2.5D)",
+                "status": "success",
+                "output_files": {},
+                "system_metrics": {
+                    "device": "cuda",
+                    "inference_sec": 0.12,
+                    "total_sec": 1.45,
+                    "peak_ram_mb": 1200.0,
+                    "peak_vram_mb": 650.0,
+                },
+                "geometry_stats": {
+                    "output_type": "point_cloud",
+                    "num_points": 70304,
+                    "primary_file_size_mb": 3.42,
+                },
+            },
+            {
+                "pipeline_name": "triposr",
+                "paradigm": "Feed-Forward 3D Generation (Closed Mesh)",
+                "status": "success",
+                "output_files": {},
+                "system_metrics": {
+                    "device": "cuda",
+                    "inference_sec": 2.1,
+                    "total_sec": 5.3,
+                    "peak_ram_mb": 2800.0,
+                    "peak_vram_mb": 6400.0,
+                },
+                "geometry_stats": {
+                    "output_type": "mesh",
+                    "num_vertices": 24500,
+                    "num_faces": 49000,
+                    "is_watertight": True,
+                    "primary_file_size_mb": 2.15,
+                },
+            },
+        ],
+    }
+    md = format_comparison_markdown(sample_report)
+    assert "Tesla T4" in md
+    assert "`depth_pointcloud`" in md
+    assert "`triposr`" in md
+    assert "70,304 nokta" in md
+    assert "24,500 V / 49,000 F" in md
+
+    out = generate_comparison_artifacts(tmp_path, report=sample_report)
+    assert Path(out["comparison_table_md"]).is_file()
+
+
+def test_colab_notebook_is_valid_json() -> None:
+    nb_path = Path("notebooks/stage2_colab_3way_validation.ipynb")
+    assert nb_path.is_file()
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    assert nb["nbformat"] == 4
+    assert len(nb["cells"]) >= 10
