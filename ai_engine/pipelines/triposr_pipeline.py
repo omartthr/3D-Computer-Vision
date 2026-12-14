@@ -205,6 +205,7 @@ class TripoSRPipeline(BasePipeline):
             cfg_path = hf_hub_download(repo_id=self.model_id, filename="config.yaml")
             ckpt_path = hf_hub_download(repo_id=self.model_id, filename="model.ckpt")
             cfg = OmegaConf.load(cfg_path)
+            OmegaConf.resolve(cfg)
             model = TSR(cfg)
             raw_sd = torch.load(ckpt_path, map_location="cpu", weights_only=False)
             fixed_sd = remap_vit_state_dict_for_transformers_v5(raw_sd, set(model.state_dict().keys()))

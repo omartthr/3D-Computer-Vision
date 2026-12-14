@@ -110,6 +110,46 @@ def patch_instantmesh_run_py(run_py_path: Path) -> bool:
     src = run_py_path.read_text(encoding="utf-8")
     changed = False
 
+    # 0) Inject transformers v5 compatibility shim for InstantMesh's dino.py (removed prune helpers)
+    shim_marker = "# [ai_engine_transformers_v5_shim]"
+    if shim_marker not in src:
+        shim_header = (
+            f"{shim_marker}\n"
+            "import transformers.pytorch_utils as _tf_pu\n"
+            "if not hasattr(_tf_pu, 'find_pruneable_heads_and_indices'):\n"
+            "    def _find_pruneable_heads_and_indices(heads, n_heads, head_size, already_pruned_heads):\n"
+            "        import torch as _t\n"
+            "        mask = _t.ones(n_heads, head_size)\n"
+            "        heads = set(heads) - already_pruned_heads\n"
+            "        for h in heads:\n"
+            "            h = h - sum(1 if ah < h else 0 for ah in already_pruned_heads)\n"
+            "            mask[h] = 0\n"
+            "        index = _t.arange(len(mask.view(-1)))[mask.view(-1).contiguous().eq(1)].long()\n"
+            "        return heads, index\n"
+            "    _tf_pu.find_pruneable_heads_and_indices = _find_pruneable_heads_and_indices\n"
+            "if not hasattr(_tf_pu, 'prune_linear_layer'):\n"
+            "    def _prune_linear_layer(layer, index, dim=0):\n"
+            "        import torch as _t\n"
+            "        index = index.to(layer.weight.device)\n"
+            "        W = layer.weight.index_select(dim, index).clone().detach()\n"
+            "        b = None if layer.bias is None else (layer.bias.clone().detach() if dim == 1 else layer.bias[index].clone().detach())\n"
+            "        new_size = list(layer.weight.size())\n"
+            "        new_size[dim] = len(index)\n"
+            "        new_layer = _t.nn.Linear(new_size[1], new_size[0], bias=layer.bias is not None).to(layer.weight.device)\n"
+            "        new_layer.weight.requires_grad = False\n"
+            "        new_layer.weight.copy_(W.contiguous())\n"
+            "        new_layer.weight.requires_grad = True\n"
+            "        if b is not None:\n"
+            "            new_layer.bias.requires_grad = False\n"
+            "            new_layer.bias.copy_(b.contiguous())\n"
+            "            new_layer.bias.requires_grad = True\n"
+            "        return new_layer\n"
+            "    _tf_pu.prune_linear_layer = _prune_linear_layer\n"
+            "\n"
+        )
+        src = shim_header + src
+        changed = True
+
     # 1) Add trust_remote_code=True to DiffusionPipeline.from_pretrained(..., custom_pipeline="zero123plus", ...)
     if 'custom_pipeline="zero123plus"' in src and "trust_remote_code=True" not in src:
         src = src.replace(
