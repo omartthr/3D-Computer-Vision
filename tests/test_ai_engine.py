@@ -21,7 +21,11 @@ from ai_engine.pipelines.triposr_pipeline import (
     _install_torchmcubes_shim_if_needed,
     remap_vit_state_dict_for_transformers_v5,
 )
-from ai_engine.pipelines.zero123_pipeline import Zero123Pipeline, patch_instantmesh_run_py
+from ai_engine.pipelines.zero123_pipeline import (
+    Zero123Pipeline,
+    patch_instantmesh_run_py,
+    patch_instantmesh_synthesizer_mesh_py,
+)
 from ai_engine.schemas import PreprocessResult
 
 
@@ -245,3 +249,39 @@ def test_patch_instantmesh_run_py_compiles_cleanly(tmp_path: Path) -> None:
     compile(patched_txt, str(mock_run), "exec")
     # Calling twice must be idempotent
     assert patch_instantmesh_run_py(mock_run) is False
+
+
+def test_patch_instantmesh_synthesizer_chunking_exact_equivalence(tmp_path: Path) -> None:
+    mock_synth = tmp_path / "synthesizer_mesh.py"
+    mock_synth.write_text(
+        "import torch\n"
+        "class DummyDecoder:\n"
+        "    def __init__(self, c):\n"
+        "        self.net_weight = torch.nn.Linear(8 * c, 21)\n"
+        "    def get_geometry_prediction(self, sampled_features, flexicubes_indices):\n"
+        "        grid_features = torch.index_select(input=sampled_features, index=flexicubes_indices.reshape(-1), dim=1)\n"
+        "        grid_features = grid_features.reshape(\n"
+        "            sampled_features.shape[0], flexicubes_indices.shape[0], flexicubes_indices.shape[1] * sampled_features.shape[-1])\n"
+        "        weight = self.net_weight(grid_features) * 0.1\n"
+        "        return None, None, weight\n",
+        encoding="utf-8",
+    )
+    # Run reference unchunked version
+    torch.manual_seed(0)
+    ns_ref: dict = {}
+    exec(mock_synth.read_text(encoding="utf-8"), ns_ref)
+    dec_ref = ns_ref["DummyDecoder"](4)
+    feats = torch.randn(1, 50, 4)
+    idx = torch.randint(0, 50, (37, 8))
+    _, _, w_ref = dec_ref.get_geometry_prediction(feats, idx)
+
+    # Patch with small chunk_size=10 and verify exact numerical match
+    assert patch_instantmesh_synthesizer_mesh_py(mock_synth, chunk_size=10) is True
+    assert patch_instantmesh_synthesizer_mesh_py(mock_synth, chunk_size=10) is False  # idempotent
+    ns_pat: dict = {}
+    exec(mock_synth.read_text(encoding="utf-8"), ns_pat)
+    dec_pat = ns_pat["DummyDecoder"](4)
+    dec_pat.net_weight.load_state_dict(dec_ref.net_weight.state_dict())
+    _, _, w_pat = dec_pat.get_geometry_prediction(feats, idx)
+
+    assert torch.allclose(w_ref, w_pat, atol=1e-6)

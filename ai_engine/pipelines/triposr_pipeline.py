@@ -71,10 +71,10 @@ def _install_torchmcubes_shim_if_needed() -> str:
     def marching_cubes(vol: torch.Tensor, thresh: float):
         vol_np = vol.detach().float().cpu().numpy()
         verts, faces, _, _ = sk_marching_cubes(vol_np, level=float(thresh))
-        return (
-            torch.from_numpy(np.ascontiguousarray(verts, dtype=np.float32)),
-            torch.from_numpy(np.ascontiguousarray(faces, dtype=np.int64)),
-        )
+        # torchmcubes returns (x, y, z) = (axis 2, axis 1, axis 0), opposite of skimage's (axis 0, 1, 2)
+        verts = np.ascontiguousarray(verts[:, ::-1], dtype=np.float32)
+        faces = np.ascontiguousarray(faces[:, ::-1], dtype=np.int64)
+        return torch.from_numpy(verts), torch.from_numpy(faces)
 
     shim.marching_cubes = marching_cubes  # type: ignore[attr-defined]
     sys.modules["torchmcubes"] = shim
@@ -295,6 +295,10 @@ class TripoSRPipeline(BasePipeline):
 
                 t_post0 = time.perf_counter()
                 mesh: trimesh.Trimesh = meshes[0]
+
+                # Convert TripoSR native Z-up coordinates -> canonical OpenGL/Three.js Y-up
+                rot_z_to_y = trimesh.transformations.rotation_matrix(-np.pi / 2.0, [1.0, 0.0, 0.0])
+                mesh.apply_transform(rot_z_to_y)
 
                 # Normalize to unit bounding box [-0.5, 0.5]
                 bounds = mesh.bounds

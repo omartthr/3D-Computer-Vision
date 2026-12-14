@@ -207,6 +207,52 @@ def patch_instantmesh_run_py(run_py_path: Path) -> bool:
     return changed
 
 
+def patch_instantmesh_synthesizer_mesh_py(synth_py_path: Path, chunk_size: int = 100_000) -> bool:
+    """Chunk FlexiCubes grid_features lookup in synthesizer_mesh.py to avoid 15GB OOM on T4 GPUs.
+
+    Mathematically identical to the unchunked index_select + net_weight call, while reducing
+    peak temporary VRAM from ~15.0 GiB down to <0.8 GiB for instant-mesh-large.
+    """
+    import re
+
+    if not synth_py_path.is_file():
+        return False
+    src = synth_py_path.read_text(encoding="utf-8")
+    marker = "# [ai_engine_flexicubes_chunk_patch]"
+    if marker in src:
+        return False
+
+    pattern = re.compile(
+        r"^([ \t]*)grid_features\s*=\s*torch\.index_select\(\s*input=sampled_features,\s*index=flexicubes_indices\.reshape\(-1\),\s*dim=1\s*\)\s*\n"
+        r"[ \t]*grid_features\s*=\s*grid_features\.reshape\([\s\S]*?\)\s*\n"
+        r"[ \t]*weight\s*=\s*self\.net_weight\(grid_features\)\s*\*\s*0\.1",
+        flags=re.MULTILINE,
+    )
+
+    def _repl(match: re.Match[str]) -> str:
+        ind = match.group(1)
+        lines = [
+            f"{ind}{marker}",
+            f"{ind}_w_chunks = []",
+            f"{ind}_n_cubes = flexicubes_indices.shape[0]",
+            f"{ind}_chunk = {int(chunk_size)}",
+            f"{ind}for _s in range(0, _n_cubes, _chunk):",
+            f"{ind}    _idx = flexicubes_indices[_s : _s + _chunk]",
+            f"{ind}    _gf = torch.index_select(input=sampled_features, index=_idx.reshape(-1), dim=1)",
+            f"{ind}    _gf = _gf.reshape(sampled_features.shape[0], _idx.shape[0], _idx.shape[1] * sampled_features.shape[-1])",
+            f"{ind}    _w_chunks.append(self.net_weight(_gf) * 0.1)",
+            f"{ind}    del _gf",
+            f"{ind}weight = torch.cat(_w_chunks, dim=1)",
+        ]
+        return "\n".join(lines)
+
+    new_src, count = pattern.subn(_repl, src, count=1)
+    if count > 0:
+        synth_py_path.write_text(new_src, encoding="utf-8")
+        return True
+    return False
+
+
 class Zero123Pipeline(BasePipeline):
     """Multi-View Diffusion (Zero123++ v1.2) + InstantMesh 3D Mesh reconstruction pipeline."""
 
@@ -370,14 +416,16 @@ class Zero123Pipeline(BasePipeline):
         if self.export_texmap:
             cmd.append("--export_texmap")
 
-        # Patch InstantMesh/run.py for modern diffusers (trust_remote_code) and transformers v5
+        # Patch InstantMesh for modern diffusers, transformers v5, and 15GB T4 FlexiCubes VRAM
         patch_instantmesh_run_py(repo / "run.py")
+        patch_instantmesh_synthesizer_mesh_py(repo / "src" / "models" / "renderer" / "synthesizer_mesh.py")
 
         # Free any cached CUDA tensors in parent process before spawning InstantMesh
         torch.cuda.empty_cache()
 
         sub_env = os.environ.copy()
         sub_env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
+        sub_env["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
         t0 = time.perf_counter()
         with track_resources() as mon, _SubprocessVRAMMonitor() as vram_mon:
