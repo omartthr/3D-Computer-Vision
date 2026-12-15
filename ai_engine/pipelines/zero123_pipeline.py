@@ -470,6 +470,10 @@ class Zero123Pipeline(BasePipeline):
             else:
                 mesh = loaded
 
+            # Convert InstantMesh native Z-up coordinates -> canonical OpenGL/Three.js Y-up
+            rot_z_to_y = trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0])
+            mesh.apply_transform(rot_z_to_y)
+
             bounds = mesh.bounds
             center = (bounds[0] + bounds[1]) / 2.0
             mesh.apply_translation(-center)

@@ -1,6 +1,8 @@
 # İlerleme, Deney ve Sonuç Raporu (Makale Taslak Kaynağı)
 
-> **Raporlama Kuralı (Sabit):** Bu dosya proje boyunca **her ilerleme aşaması sonunda** güncellenecektir. Amaç; projenin sonunda akademik makale (*Özet, Giriş, İlgili Çalışmalar, Yöntem ve Sistem Mimarisi, Deneysel Kurulum, Bulgular, Tartışma ve Sonuç*) yazılırken tüm teknik kararların, deney parametrelerinin, metrik tablolarının, karşılaşılan sorunların ve elde edilen sonuçların eksiksiz ve kanıta dayalı olarak hazır bulunmasıdır.
+> **Raporlama Kuralları (Sabit):**
+> 1. Bu dosya proje boyunca **her ilerleme aşaması sonunda** makale formatında güncellenecektir (*Özet, Giriş, İlgili Çalışmalar, Yöntem ve Sistem Mimarisi, Deneysel Kurulum, Bulgular, Tartışma ve Sonuç* bölümlerini besleyecek şekilde).
+> 2. **Zorunlu Teknik Sorun & İterasyon Kaydı:** Her aşamada yalnızca nihai başarılı sonuçlar değil; **başarısız denemeler/koşular, karşılaşılan teknik hatalar, kök neden analizleri ve uygulanan mühendislik çözümleri** kronolojik bir **İterasyon Günlüğü Tablosu** (Koşu 1, Koşu 2, ... → Final) ve maddeli kök-neden özeti olarak istisnasız eklenecektir.
 
 ---
 
@@ -10,8 +12,8 @@
 | :--- | :--- | :--- |
 | **Aşama 0:** Proje Tanımı, Kapsam, Gereksinimler ve Mimari Kararlar | 1. Giriş (Problem Tanımı & Amaç), 2. İlgili Çalışmalar Çerçevesi, 3. Mimari Tasarım | Tamamlandı |
 | **Aşama 1:** Yerel Altyapı + Depth→Point Cloud & TripoSR Prototipi | 3. Yöntem (Ön İşleme & Derinlik/Feed-Forward Modeller), 4. Deneysel Kurulum | Tamamlandı |
-| **Aşama 2:** Colab GPU Kurulumu ve Üçlü Model Doğrulama (Zero123++ dahil) | 3. Yöntem (Multi-View Diffusion), 4. Deneysel Kurulum (GPU Ortamı) | Devam Ediyor (Kod & Notebook Hazır, Colab T4 Koşusu Bekleniyor) |
-| **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Bekliyor |
+| **Aşama 2:** Colab GPU Kurulumu ve Üçlü Model Doğrulama (Zero123++ dahil) | 3. Yöntem (Multi-View Diffusion), 4. Deneysel Kurulum (GPU Ortamı) | Tamamlandı |
+| **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Sırada |
 | **Aşama 4:** Ortak Backend API (FastAPI) ve Hibrit GPU Kuyruk Mimarisi | 3. Sistem Mimarisi (Uçtan Uca Uygulama Katmanı) | Bekliyor |
 | **Aşama 5:** Mobil Uygulama (Flutter — Kamera, 3B/AR Görüntüleme) | 3. Sistem Mimarisi (Mobil İstemci), 5. Uygulama Çıktıları | Bekliyor |
 | **Aşama 6:** Web Uygulaması (Vue.js — 3B Karşılaştırma Arayüzü) | 3. Sistem Mimarisi (Web İstemci), 5. Uygulama Çıktıları | Bekliyor |
@@ -143,42 +145,80 @@ Aşağıdaki tablo, yerel CPU ortamında `sample_sneaker.jpg` üzerinde yürüt�
 
 ---
 
-## Aşama 2 — Google Colab GPU Kurulumu ve Üçlü Model Doğrulama *(Bölüm 2A: Mimari & Notebook Hazırlığı)*
+## Aşama 2 — Google Colab GPU Kurulumu ve Üçlü Model Doğrulama
 
-- **Tarih:** 2026-12-14
-- **Durum:** Kod, üçlü kıyaslama motoru, birim testleri (`8/8`) ve tek tıkla çalıştırılabilir Google Colab T4 GPU çalışma defteri hazırlandı; bir sonraki adımda Colab T4 üzerinde çalıştırılıp gerçek GPU metrikleri ve görselleri bu bölümün **Bölüm 2B (Colab T4 GPU Bulguları)** kısmına işlenecektir.
+- **Tarih:** 2026-12-14 – 2026-12-15
+- **Durum:** Tamamlandı (3/3 model Google Colab Tesla T4 15 GB GPU üzerinde başarıyla doğrulandı).
 - **Amaç:**
-  1. `TripoSR` *(Feed-Forward 3B Mesh)* ve `Zero123++ v1.2 + InstantMesh` *(Multi-View Diffusion → 3B Mesh)* hatlarını ortak `BasePipeline` arayüzü altında tam çalışır hâle getirmek.
-  2. Google Colab T4 (15–16 GB VRAM) ortamında derleme/bellek (OOM) kaynaklı kırılmaları önleyecek mühendislik çözümlerini (`skimage` Marching Cubes yedeği, alt-süreç bellek yalıtımı, `nvidia-smi` VRAM izleyici) eklemek.
-  3. Üç modelin aynı `rembg` ön işleme çıktısı üzerinden art arda koşup otomatik **yan yana karşılaştırma görseli (`comparison_grid.png`)** ve **makale uyumlu metrik tablosu (`comparison_table.md`)** üretmesini sağlamak.
+  1. `Depth Anything V2 → 3B Nokta Bulutu`, `TripoSR` *(Feed-Forward 3B Mesh)* ve `Zero123++ v1.2 + InstantMesh Large` *(Multi-View Diffusion → 3B Mesh)* hatlarının tamamını aynı **Google Colab Tesla T4 (15 GB VRAM)** ortamında ve aynı `rembg` ön işleme girdisi üzerinde çalıştırarak doğrulamak.
+  2. Güncel Python 3.13 / PyTorch 2.14 / `transformers` / `diffusers` ekosisteminde açık kaynak 3B modellerin kurulum, eksen hizalama ve T4 15 GB VRAM sınırındaki bellek sorunlarını mühendislik yamalarıyla çözüp tekrarlanabilir bir Colab defterinde sabitlemek.
+  3. Aynı nesne (`sample_sneaker.jpg`) üzerinde üç paradigmanın ilk gerçek **sistem performansı (süre, RAM, VRAM)**, **geometri karmaşıklığı (nokta/vertex/face, watertight)** ve **nitel görsel karşılaştırmasını** elde etmek.
 
 ### Yöntem / Uygulanan Adımlar
 
-1. **`TripoSRPipeline` GPU/Colab Güçlendirmesi (`ai_engine/pipelines/triposr_pipeline.py`):**
-   - TripoSR deposu (`/content/TripoSR`, `third_party/TripoSR` veya `--tsr-dir`) otomatik algılanır.
-   - Colab'ın güncel CUDA/PyTorch sürümlerinde `torchmcubes` C++ eklentisinin derleme hatası vermesini önlemek amacıyla çalışma zamanında otomatik devreye giren `scikit-image` tabanlı `torchmcubes` uyumluluk katmanı (`_install_torchmcubes_shim_if_needed`) eklendi ve sentetik 3B küre SDF alanı üzerinde doğrulandı.
-   - Çıktı mesh birim küpe (`[-0.5, 0.5]`) normalize edilip `.glb`, `.obj` ve 4 açılı `multiview_preview.png` olarak dışa aktarılır.
+1. **`TripoSRPipeline` (`ai_engine/pipelines/triposr_pipeline.py`):**
+   - `VAST-AI-Research/TripoSR` deposu otomatik algılanır; `torchmcubes` C++ derleme gereksinimini ortadan kaldırmak için `scikit-image` tabanlı `skimage_shim` eklendi.
+   - `skimage.measure.marching_cubes` çıktısının `(axis 0, 1, 2)` sırasının `torchmcubes`'un `(axis 2, 1, 0)` sırasına uyması için `verts[:, ::-1]` ve `faces[:, ::-1]` eksen eşlemesi ile Z-up → OpenGL/Three.js Y-up dönüşümü (`-90°` X ekseni) eklendi.
+   - Güncel `transformers v5` sürümleriyle uyumluluk için `OmegaConf.resolve(cfg)` + otomatik ViT `state_dict` anahtar eşleyici (`remap_vit_state_dict_for_transformers_v5`) entegre edildi.
 
-2. **`Zero123Pipeline` Tam Uygulaması (`ai_engine/pipelines/zero123_pipeline.py`):**
-   - İki modlu mimari geliştirildi:
-     - **`instantmesh` modu (varsayılan):** `TencentARC/InstantMesh` (`run.py --no_rembg`) izole bir alt süreçte çalıştırılır. Ön işleme ortak `ImagePreprocessor` tarafından yapıldığından `--no_rembg` bayrağıyla üç modelin de birebir aynı segmente edilmiş nesne girdisini alması garanti edilir. Alt süreç izolasyonu, T4 15 GB VRAM üzerinde Zero123++ difüzyon aşaması ile InstantMesh FlexiCubes LRM aşaması arasında GPU belleğinin tamamen serbest bırakılmasını sağlar.
-     - **`multiview_only` yedek modu:** InstantMesh kurulu değilse `diffusers` üzerinden doğrudan `sudo-ai/zero123plus-v1.2` (`fp16`, `EulerAncestralDiscreteScheduler`) çalıştırılarak 6 açılı tutarlı görünüm üretilir.
-   - Alt süreç boyunca 250 ms aralıkla `nvidia-smi` sorgulayan `_SubprocessVRAMMonitor` ile gerçek tepe GPU VRAM tüketimi ölçülür; üretilen `.obj` dosyası birim küpe normalize edilerek `.glb`, `.obj`, `zero123_multiview_grid.png` ve 4 açılı `multiview_preview.png` olarak kaydedilir.
+2. **`Zero123Pipeline` (`ai_engine/pipelines/zero123_pipeline.py`):**
+   - `TencentARC/InstantMesh` (`configs/instant-mesh-large.yaml`, `diffusion_steps=75`, `seed=42`, `--no_rembg`) izole bir GPU alt sürecinde çalıştırıldı; alt süreç boyunca `nvidia-smi` ile 250 ms örnekleme yapan `_SubprocessVRAMMonitor` gerçek tepe VRAM değerini kaydetti.
+   - Yeni `diffusers` (`trust_remote_code=True`), PyTorch 2.14 (`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`) ve `transformers` uyumluluğu için otomatik yamalar eklendi.
+   - **Kritik VRAM Optimizasyonu (`patch_instantmesh_synthesizer_mesh_py`):** `InstantMesh`'in `synthesizer_mesh.py` dosyasında FlexiCubes küp ağırlıklarının tek tensorda hesaplanmasından kaynaklanan **15.00 GiB tek-seferlik OOM patlaması**, küplerin `100,000`'lik bloklar *(chunks)* hâlinde işlenmesiyle matematiksel olarak birebir eşdeğer *(sayısal eşitlik birim testiyle doğrulanmış)* biçimde **`< 0.8 GiB`** geçici belleğe indirildi.
+   - Üretilen `.obj` mesh, OpenGL/Three.js Y-up hizalaması (`+90°` X ekseni) ve birim küp normalizasyonu sonrası `.glb`, `.obj`, 6-açı `zero123_multiview_grid.png` ve 4-açı `multiview_preview.png` olarak dışa aktarıldı.
 
-3. **Üçlü Kıyaslama ve Raporlama Modülü (`ai_engine/compare.py` & `ai_engine/cli.py`):**
-   - `ai_engine.cli` çoklu hat (`--pipelines depth_pointcloud triposr zero123 --compare`) çalıştırıldığında modelleri sırayla yürütüp her model bitiminde `unload()` / `torch.cuda.empty_cache()` ile VRAM'i temizler ve otomatik olarak `comparison_grid.png` ile `comparison_table.md` dosyalarını üretir.
+3. **Üçlü Kıyaslama Motoru ve Colab Defteri:**
+   - `ai_engine/compare.py`, `ai_engine/cli.py`, `requirements-colab.txt` (`transformers>=4.44.0,<5.0.0`) ve `notebooks/stage2_colab_3way_validation.ipynb` oluşturuldu; **11/11 birim testi** (`tests/test_ai_engine.py`) başarıyla geçti.
 
-4. **Tekrarlanabilir Colab T4 Çalışma Defteri (`notebooks/stage2_colab_3way_validation.ipynb` & `requirements-colab.txt`):**
-   - Colab'ın hazır CUDA PyTorch sürümünü bozmadan bağımlılıkları, `TripoSR`, `InstantMesh` ve `nvdiffrast` (`--no-build-isolation`) kurulumlarını yapan, 3 modeli `sample_sneaker.jpg` üzerinde çalıştırıp sonuçları tek ZIP arşivi (`stage2_colab_t4_results.zip`) olarak indiren uçtan uca notebook oluşturuldu.
+### Kullanılan Donanım, Sürümler ve Hiperparametreler (Colab T4 Ortamı)
 
-### Yerel Doğrulama Sonuçları (Bölüm 2A)
-- Genişletilen birim test paketi (`tests/test_ai_engine.py`) üzerinde **8/8 test başarıyla geçti**:
-  - `test_binary_ply_roundtrip_trimesh`, `test_statistical_outlier_removal_removes_spikes`, `test_voxel_downsample_reduces_points`, `test_grid_normals_face_camera`, `test_triposr_readiness_and_mcubes_shim`, `test_zero123_readiness_and_cpu_skip`, `test_comparison_markdown_and_artifacts`, `test_colab_notebook_is_valid_json`.
-- `ai_engine/compare.py` gerçek Aşama 1 çıktısı (`outputs/stage1_exp1a_context`) üzerinde çalıştırılarak `comparison_table.md` ve `comparison_grid.png` üretimi doğrulandı.
+| Bileşen / Parametre | Değer |
+| :--- | :--- |
+| **Bulut Ortamı & İşletim Sistemi** | Google Colab Pro — Linux `6.6.159+` (`x86_64`) |
+| **GPU & VRAM** | **NVIDIA Tesla T4** (`14.56 GiB` / `15 GB` VRAM) |
+| **CPU & Sistem RAM** | 2 mantıksal çekirdek, `12.67 GB` sistem RAM |
+| **Python & Temel Sürümler** | Python `3.13.18`, `torch 2.14.1+cu130`, `torchvision 0.29.1+cu130`, `transformers 4.57.6`, `rembg 2.0.93`, `onnxruntime 1.32.0`, `open3d 0.20.0`, `trimesh 5.2.5`, `nvdiffrast` (kaynaktan derli) |
+| **Test Örneği & Ortak Ön İşleme** | `data/samples/sample_sneaker.jpg` (`1152 × 864` → `512 × 512`, `rembg/u2net`, `5.94 sn`, ön plan kapsama `%22.3`) |
+| **Model Hiperparametreleri** | **Depth:** `Depth-Anything-V2-Small-hf`, `FoV=50°`, `SOR(20, 2.0)` · **TripoSR:** `mc_resolution=256`, `chunk_size=8192`, `skimage_shim` · **Zero123++:** `instant-mesh-large.yaml`, `diffusion_steps=75`, `guidance_scale=4.0`, `seed=42`, `flexicubes_chunk=100,000` |
 
-### Bölüm 2B — Google Colab T4 GPU Deney Bulguları *(Colab Koşusu Sonrası Doldurulacak)*
-- **Hedef Test Görüntüsü:** `data/samples/sample_sneaker.jpg` (ve isteğe bağlı ek nesne)
-- **Ölçülecek Metrikler:** Depth Anything V2 (CUDA) vs. TripoSR (CUDA) vs. Zero123++ + InstantMesh (CUDA) için çıkarım süresi (sn), tepe VRAM (MB), nokta/vertex/face sayısı, watertight durumu, dosya boyutu (MB) ve 0°/45°/90°/180° görsel nitel değerlendirme.
+### Elde Edilen Sonuçlar ve Üçlü Karşılaştırma Tablosu (Tesla T4 GPU)
+
+| Model / Hat | Paradigma | Cihaz | Saf Çıkarım Süresi (sn) | Toplam Süre — Soğuk / İndirme Dahil (sn) | Tepe Sistem RAM (MB) | Tepe GPU VRAM (MB) | Geometri (Nokta / Vertex-Face) | Kapalı Ağ *(Watertight)* | Dosya Boyutu (MB) | Durum |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`depth_pointcloud`** *(Depth Anything V2 Small)* | Monoküler Derinlik → Nokta Bulutu (2.5B) | Tesla T4 | **0.32** *(warm: 0.18)* | 14.08 | 3039.2 | **209.1** (`0.20 GB`) | 70,303 nokta | Hayır (2.5B Kabuk) | 3.42 (`.ply`) | Başarılı |
+| **`triposr`** *(stabilityai/TripoSR)* | Feed-Forward 3B Üretim (Tam 3B) | Tesla T4 | **3.41** | 29.08 | 6226.5 | **2380.9** (`2.32 GB`) | 36,743 V / 73,486 F | **Evet** | 1.40 (`.glb`) | Başarılı |
+| **`zero123_instantmesh`** *(Zero123++ v1.2 + InstantMesh Large)* | Multi-View Diffusion → 3B Mesh (Tam 3B) | Tesla T4 | **~60.0** *(45s difüzyon + ~15s LRM)* | 689.14 *(~4.5 GB ilk ağırlık indirmesi dahil)* | 4132.3 | **7987.0** (`7.80 GB`) | 33,108 V / 66,168 F | **Evet** | 1.26 (`.glb`) | Başarılı |
+
+> **Süre Ayrıştırma Notu:** `zero123_instantmesh` alt sürecinde kaydedilen `687.43 sn` toplam duvar saati süresinin büyük bölümü (~10 dk), ilk çalışmada HuggingFace Hub'dan `zero123plus-v1.2` (16 dosya, `4 dk 21 sn`), özel beyaz arka plan UNet ve `instant_mesh_large.ckpt` ağırlıklarının indirilmesinden kaynaklanmıştır. `instantmesh_run.log` kayıtlarına göre saf 75 adımlı çoklu-açı difüzyon **`45.0 sn`** (`1.65 it/s`), FlexiCubes + LRM ağ çıkarımı ise **`~15 sn`** sürmüştür.
+
+### Görsel / Çıktı Referansları
+- **3'lü Karşılaştırma Özeti:** `outputs/stage2_colab_final/comparison_grid.png`, `outputs/stage2_colab_final/comparison_table.md`, `outputs/stage2_colab_final/experiment_metrics.json`
+- **Depth Anything V2 Çıktıları:** `outputs/stage2_colab_final/depth_pointcloud/pointcloud.ply`, `depth_map.png`, `multiview_preview.png`
+- **TripoSR Çıktıları:** `outputs/stage2_colab_final/triposr/mesh.glb`, `mesh.obj`, `multiview_preview.png`
+- **Zero123++ + InstantMesh Çıktıları:** `outputs/stage2_colab_final/zero123_instantmesh/mesh.glb`, `mesh.obj`, `zero123_multiview_grid.png`, `preview_rot_plus90x.png`, `instantmesh_run.log`
+
+### Karşılaşılan Sorunlar, İterasyon Günlüğü ve Mühendislik Çözümleri (Aşama 2 Deneyim Kaydı)
+
+Aşama 2'de üç modelin tamamının güncel Google Colab Tesla T4 ortamında *(Python 3.13.18, PyTorch 2.14.1+cu130)* hatasız, doğru eksende ve bellek taşması olmadan çalıştırılması için **4 ardışık doğrulama koşusu** yürütülmüş; ilk 3 koşuda tespit edilen tüm teknik darboğazlar sistematik biçimde giderilerek 4. koşuda **3/3 tam başarı** elde edilmiştir:
+
+| Koşu | Tarih (UTC) | Başarı Oranı | Karşılaşılan Teknik Sorunlar (Kök Neden) | Uygulanan Mühendislik Çözümü |
+| :---: | :---: | :---: | :--- | :--- |
+| **Koşu 1** | 2026-12-14 16:19 | **1 / 3** *(Depth ✅, TripoSR ❌, Zero123 ❌)* | 1) **TripoSR:** Colab'daki `transformers 5.24.1` sürümünde `ViTModel` katman anahtarları değiştiği için (`encoder.layer.*` → `layers.*`, `query/key/value` → `q_proj/k_proj/v_proj`) 192 eksik anahtar hatası.<br>2) **Zero123++:** Yeni `diffusers` sürümünde `custom_pipeline="zero123plus"` için `trust_remote_code=True` zorunluluğu (`ValueError`). | `TripoSRPipeline` içine 192 ViT anahtarını eşleyen `remap_vit_state_dict_for_transformers_v5` köprüsü; `Zero123Pipeline` içine `run.py` için otomatik `trust_remote_code=True` yaması ve PyTorch 2.14 `weights_only=True` koruması için `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` eklendi. |
+| **Koşu 2** | 2026-12-14 16:37 | **1 / 3** *(Depth ✅, TripoSR ❌, Zero123 ❌)* | 1) **TripoSR:** Yedek `config.yaml` yükleyicide `${tokenizer.num_channels}` değişkeni çözümlenmedi (`InterpolationKeyError`).<br>2) **Zero123++:** Diffusion (16 dosya + özel UNet) başarıyla yüklendi ancak `InstantMesh/src/models/encoder/dino.py`, `transformers 5.x`'te kaldırılan `find_pruneable_heads_and_indices` fonksiyonunu import ederken `ImportError` verdi. | `TripoSRPipeline` yükleyicisine `OmegaConf.resolve(cfg)` eklendi; `requirements-colab.txt` içinde `transformers>=4.44.0,<5.0.0` sabitlendi ve `transformers 5.x` oturumları için de `patch_instantmesh_run_py` başına `pytorch_utils` uyumluluk shim'i yerleştirildi. |
+| **Koşu 3** | 2026-12-14 16:51 | **2 / 3** *(Depth ✅, TripoSR ⚠️, Zero123 ❌)* | 1) **TripoSR:** Mesh başarıyla üretildi (`3.46 sn`, `watertight`) ancak görsel incelemede `skimage.measure.marching_cubes` `(z, y, x)` eksen sırası ile `torchmcubes` `(x, y, z)` sırasının ters olması nedeniyle renklerin kaydığı ve modelin yan yattığı tespit edildi.<br>2) **Zero123++:** 6 açılı görüntüler (75 adım, 39 sn) kusursuz üretildi, ancak `synthesizer_mesh.py:76` satırındaki FlexiCubes `torch.index_select` çağrısı tek seferde **`15.00 GiB`** talep ederek 14.56 GiB T4 GPU'da **`CUDA OutOfMemoryError`** verdi. | 1) `skimage_shim` çıktısına `verts[:, ::-1]` + `faces[:, ::-1]` eksen eşlemesi ve Z-up → Y-up (`-90°` X) hizalaması eklendi.<br>2) `patch_instantmesh_synthesizer_mesh_py` ile FlexiCubes küp ağırlık hesabı `100,000`'lik bloklara *(chunks)* bölündü (geçici VRAM: `15.00 GiB` → `< 0.8 GiB`, sayısal eşitlik birim testiyle doğrulandı). |
+| **Koşu 4 (Final)** | 2026-12-15 17:41 | **3 / 3** *(Depth ✅, TripoSR ✅, Zero123 ✅)* | Tüm 3 model hatasız tamamlandı (`Depth: 0.32s / 209 MB`, `TripoSR: 3.41s / 2.38 GB`, `Zero123++ + InstantMesh Large: ~60s sıcak / 7.80 GB`). Görsel incelemede yalnızca `InstantMesh` çıktısının Z-up yönelimde olduğu görüldü. | `Zero123Pipeline` içine `+90°` X ekseni Z-up → OpenGL/Three.js Y-up dönüşümü eklenerek üç modelin tamamı ortak koordinat sisteminde hizalandı (`11/11` birim testi başarılı). |
+
+**Öne Çıkan Detaylı Kök Neden ve Çözüm Özeti:**
+1. **`transformers 5.x` Geriye Dönük Uyumsuzlukları:** `ViTModel` anahtar adlandırması ve kaldırılan `pytorch_utils` yardımcıları, hem sürüm sabitlemesi (`transformers<5.0.0`) hem de çalışma zamanı uyumluluk köprüleriyle çift katmanlı olarak çözüldü.
+2. **Yeni `diffusers` ve PyTorch 2.14 Kısıtları:** `trust_remote_code=True` yaması ve `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` ile harici `InstantMesh` deposuna manuel müdahale gerekmeden otomatik uyumluluk sağlandı.
+3. **`TripoSR` Marching Cubes Eksen Uyumsuzluğu:** `skimage_shim` çıktısının ters eksen dizilimi (`verts[:, ::-1]`, `faces[:, ::-1]`) düzeltildiğinde gri/bozuk doku tamamen ortadan kalktı ve keskin mavi-beyaz dokulu, bağcık ve iç yaka detaylı kapalı spor ayakkabı elde edildi.
+4. **Tesla T4 15 GB GPU'da `InstantMesh Large` FlexiCubes OOM:** Bloklu *(chunked)* FlexiCubes değerlendirmesiyle kalite kaybı olmaksızın tepe VRAM **`7,987 MB` (`7.80 GB`)** düzeyine indirilerek `instant-mesh-large` modelinin ücretsiz seviye T4 GPU'da çalışması sağlandı.
+5. **Koordinat Ekseni Standardizasyonu (Z-up → Y-up):** `TripoSR` (`-90°` X) ve `InstantMesh` (`+90°` X) çıktıları OpenGL/Three.js/AR uyumlu ortak Y-up koordinat sistemine ve birim küpe (`[-0.5, 0.5]`) hizalandı.
+
+### Makale Notları (Aşama 2 Çıkarımları — Bulgular ve Tartışma Bölümleri İçin)
+- **Hız – Bellek – Tamlık Üçgeni *(Trade-off)*:** Aynı Tesla T4 GPU üzerinde **Depth Anything V2** `0.32 sn` / `0.20 GB VRAM` ile en hızlı ve hafif yöntem olmakla birlikte yalnızca **2.5B açık kabuk** üretmektedir. **TripoSR**, yalnızca **~10× daha fazla süre (`3.41 sn`)** ve **`2.32 GB VRAM`** karşılığında **tam 360° kapalı (`watertight`) ve renkli** bir ağ üreterek etkileşimli mobil/web uygulamaları için en dengeli paradigma olarak öne çıkmıştır. **Zero123++ + InstantMesh Large** ise **~18× daha uzun sıcak çıkarım (`~60 sn`)** ve **`7.80 GB VRAM`** gerektirmekte; 6 açılı ara görüntülerde son derece yüksek fotogerçekçilik ve arka yüz tutarlılığı sağlasa da yalnızca vertex-color modunda (UV doku haritası olmadan) ağın ince bilek boşluğu bölgesinde lokal delinme/pütürlenme artefaktları sergileyebilmektedir.
+- **CPU vs. GPU Hızlanma (Depth Anything V2):** Aynı `Depth-Anything-V2-Small-hf` modeli yerel Intel CPU'da `1.54 sn` (1A) sürerken Tesla T4 GPU'da `0.32 sn` (soğuk) / `0.18 sn` (sıcak) süreye inerek **4.8× – 8.5× hızlanma** sağlamıştır; yine de CPU süresinin 1.5 saniye civarında kalması hibrit mimarinin doğruluğunu teyit etmektedir.
+- **Mühendislik Katkısı:** Açık kaynak 3B üretim modellerinin güncel CUDA/PyTorch/Transformers ortamlarında sürdürülebilir biçimde çalıştırılması ve `InstantMesh Large`'ın FlexiCubes bloklama yamasıyla 15 GB T4 VRAM bütçesine sığdırılması, makalenin *Deneysel Kurulum ve Tekrarlanabilirlik* bölümü için somut bir mühendislik katkısıdır.
 
 ---
 
@@ -193,5 +233,7 @@ Aşağıdaki tablo, yerel CPU ortamında `sample_sneaker.jpg` üzerinde yürüt�
 - **Kullanılan Donanım, Sürümler ve Hiperparametreler:** ...
 - **Elde Edilen Sonuçlar ve Metrik Tablosu:** ...
 - **Görsel / Çıktı Referansları:** ...
-- **Karşılaşılan Sorunlar ve Çözümler:** ...
+- **Karşılaşılan Sorunlar, İterasyon Günlüğü ve Çözümler *(Zorunlu)*:**
+  - *İterasyon Günlüğü Tablosu:* `Koşu | Tarih | Başarı Oranı | Karşılaşılan Hata & Kök Neden | Uygulanan Mühendislik Çözümü`
+  - *Kök Neden & Çözüm Özeti:* Her teknik sorunun kısa teknik açıklaması ve doğrulama sonucu.
 - **Makale Notları (Bulgular / Tartışma için çıkarımlar):** ...
