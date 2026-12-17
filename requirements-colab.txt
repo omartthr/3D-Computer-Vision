@@ -20,4 +20,5 @@ matplotlib>=3.8.0
 psutil>=5.9.0
 imageio[ffmpeg]>=2.34.0
 xatlas>=0.0.9
+lpips>=0.1.4
 tqdm>=4.66.0

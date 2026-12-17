@@ -13,7 +13,7 @@
 | **Aşama 0:** Proje Tanımı, Kapsam, Gereksinimler ve Mimari Kararlar | 1. Giriş (Problem Tanımı & Amaç), 2. İlgili Çalışmalar Çerçevesi, 3. Mimari Tasarım | Tamamlandı |
 | **Aşama 1:** Yerel Altyapı + Depth→Point Cloud & TripoSR Prototipi | 3. Yöntem (Ön İşleme & Derinlik/Feed-Forward Modeller), 4. Deneysel Kurulum | Tamamlandı |
 | **Aşama 2:** Colab GPU Kurulumu ve Üçlü Model Doğrulama (Zero123++ dahil) | 3. Yöntem (Multi-View Diffusion), 4. Deneysel Kurulum (GPU Ortamı) | Tamamlandı |
-| **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Sırada |
+| **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Devam Ediyor (Benchmark Motoru & Colab L4/A100 Defteri Hazır) |
 | **Aşama 4:** Ortak Backend API (FastAPI) ve Hibrit GPU Kuyruk Mimarisi | 3. Sistem Mimarisi (Uçtan Uca Uygulama Katmanı) | Bekliyor |
 | **Aşama 5:** Mobil Uygulama (Flutter — Kamera, 3B/AR Görüntüleme) | 3. Sistem Mimarisi (Mobil İstemci), 5. Uygulama Çıktıları | Bekliyor |
 | **Aşama 6:** Web Uygulaması (Vue.js — 3B Karşılaştırma Arayüzü) | 3. Sistem Mimarisi (Web İstemci), 5. Uygulama Çıktıları | Bekliyor |
@@ -219,6 +219,49 @@ Aşama 2'de üç modelin tamamının güncel Google Colab Tesla T4 ortamında *(
 - **Hız – Bellek – Tamlık Üçgeni *(Trade-off)*:** Aynı Tesla T4 GPU üzerinde **Depth Anything V2** `0.32 sn` / `0.20 GB VRAM` ile en hızlı ve hafif yöntem olmakla birlikte yalnızca **2.5B açık kabuk** üretmektedir. **TripoSR**, yalnızca **~10× daha fazla süre (`3.41 sn`)** ve **`2.32 GB VRAM`** karşılığında **tam 360° kapalı (`watertight`) ve renkli** bir ağ üreterek etkileşimli mobil/web uygulamaları için en dengeli paradigma olarak öne çıkmıştır. **Zero123++ + InstantMesh Large** ise **~18× daha uzun sıcak çıkarım (`~60 sn`)** ve **`7.80 GB VRAM`** gerektirmekte; 6 açılı ara görüntülerde son derece yüksek fotogerçekçilik ve arka yüz tutarlılığı sağlasa da yalnızca vertex-color modunda (UV doku haritası olmadan) ağın ince bilek boşluğu bölgesinde lokal delinme/pütürlenme artefaktları sergileyebilmektedir.
 - **CPU vs. GPU Hızlanma (Depth Anything V2):** Aynı `Depth-Anything-V2-Small-hf` modeli yerel Intel CPU'da `1.54 sn` (1A) sürerken Tesla T4 GPU'da `0.32 sn` (soğuk) / `0.18 sn` (sıcak) süreye inerek **4.8× – 8.5× hızlanma** sağlamıştır; yine de CPU süresinin 1.5 saniye civarında kalması hibrit mimarinin doğruluğunu teyit etmektedir.
 - **Mühendislik Katkısı:** Açık kaynak 3B üretim modellerinin güncel CUDA/PyTorch/Transformers ortamlarında sürdürülebilir biçimde çalıştırılması ve `InstantMesh Large`'ın FlexiCubes bloklama yamasıyla 15 GB T4 VRAM bütçesine sığdırılması, makalenin *Deneysel Kurulum ve Tekrarlanabilirlik* bölümü için somut bir mühendislik katkısıdır.
+
+---
+
+## Aşama 3 — Referans 3B Veri Seti ve Nicel/Nitel Akademik Benchmark *(Bölüm 3A: Değerlendirme Motoru, Yerel Doğrulama ve Colab Defteri)*
+
+- **Tarih:** 2026-12-17
+- **Durum:** Benchmark değerlendirme motoru (`ai_engine/benchmark/`), 15/15 birim testi, yerel çevrimdışı uçtan uca doğrulama ve Google Colab Pro L4/A100 çalışma defteri tamamlandı; bir sonraki adımda Colab GPU üzerinde 12 nesnelik GSO koşusu yürütülüp gerçek nicel/nitel bulgular **Bölüm 3B** olarak bu bölüme işlenecektir.
+- **Amaç:**
+  1. Tek görüntüden 3B rekonstrüksiyon literatüründe standart referans kabul edilen **Google Scanned Objects (GSO)** veri setinden 6 farklı geometri kategorisini (*footwear, toy_organic, kitchen_concave, boxed_planar, cylindrical_symmetric, multipart_complex*) kapsayan **12 nesnelik** tekrarlanabilir bir benchmark alt kümesi hazırlamak.
+  2. Ölçek ve poz belirsizliğini (*scale & pose ambiguity*) gideren rotasyon-değişmez ön normalizasyon + küresel $SO(3)$ kaba arama + kırpılmış Umeyama ICP hizalama hattı kurarak üç paradigmayı **Chamfer Distance ($L_2$)**, **F-Score (@0.05 / @0.10)**, **Precision/Recall**, **3B Volumetrik & Yüzey IoU**, **8-Açı PSNR / SSIM / LPIPS / CLIP**, **çıkarım süresi** ve **tepe VRAM** eksenlerinde adil biçimde değerlendirmek.
+  3. Makale için doğrudan kullanılabilir CSV/JSON/Markdown tabloları ile **nicel çubuk grafikler**, **Hız–Doğruluk / Bellek–Hata Pareto grafikleri** ve **nitel karşılaştırma galerisi** üreten devam ettirilebilir *(resumable)* bir benchmark orkestratörü oluşturmak.
+
+### Yöntem / Uygulanan Adımlar
+
+1. **Çok Kaynaklı GSO Veri Seti Yöneticisi (`ai_engine/benchmark/dataset.py`):**
+   - `GSODatasetManager`, öncelikle `hugging-3d/gso-objects` (gömülü dokulu `.glb`) kaynağını, bulunamadığında ise resmi **Gazebo Fuel API** (`fuel.gazebosim.org/1.0/GoogleResearch/models`) ZIP arşivlerini kullanarak 6 geometri kategorisinden toplam 12 GSO nesnesini indirip birim küpe (`[-0.5, 0.5]^3`) normalize edilmiş `gt_normalized.glb` ve standart `512 × 512` girdi görsellerine (`input_view.png`) dönüştürür.
+   - Çevrimdışı yerel doğrulama ve CI testleri için 2 nesnelik sentetik 3B GT veri seti üreticisi (`create_synthetic_benchmark_dataset`) eklendi.
+
+2. **Başsız *(Headless)* Yazılımsal Çoklu-Açı 3B İşleyici (`ai_engine/benchmark/renderer.py`):**
+   - Linux/Colab ortamlarında sıkça EGL/OSMesa hatası veren OpenGL bağımlılığı olmadan deterministik çalışan, arka-yüz eleme *(back-face culling)*, Lambert yönlü stüdyo aydınlatması ve Z-buffer perspektif projeksiyonlu yazılımsal 3B renderer geliştirildi; hem dokulu/renkli 3B mesh'ler hem de 2.5B nokta bulutları birebir aynı 8 kanonik kamera açısında (`0°–315°`, `45°` adım, `15°` yükseklik) işlenmektedir.
+
+3. **3B Geometrik Değerlendirme Motoru (`ai_engine/benchmark/geometry_metrics.py`):**
+   - **Hizalama Protokolü:** GT mesh birim küpe (`[-0.5, 0.5]^3`) normalize edilir; tahmin edilen 3B çıktı, AABB rotasyon bozulmasını önlemek için **rotasyon-değişmez kütle merkezi + RMS yarıçap** ile ön ölçeklenir. Ardından 4 temel eğim × 24 yalpa açısı (çift çarpım sırası) üzerinden küresel $SO(3)$ kaba araması ve en yakın `%85` eşleşme üzerinde 20 iterasyonluk sınırlı ölçekli Umeyama ICP (`[0.75, 1.30]`) uygulanır.
+   - **Metrikler:** $N=10{,}000$ yüzey örneği üzerinde simetrik $L_2$ Chamfer Distance, $\tau \in \{0.05, 0.10\}$ için Precision, Recall, F-Score ve $32^3$ voksel ızgarasında kapalı mesh'ler için katı 3B Volumetrik IoU (`binary_fill_holes`) ile tüm modeller için 3B Yüzey IoU hesaplanır.
+
+4. **Çoklu-Açı Görsel Değerlendirme, Grafikler ve Colab Notebook (`visual_metrics.py`, `plots.py`, `runner.py`, `notebooks/stage3_colab_benchmark.ipynb`):**
+   - Hizalanmış 3B tahmin ile GT mesh'in 8 açılı render'ları arasında **PSNR**, **SSIM**, **LPIPS (AlexNet)** ve **CLIP (`openai/clip-vit-base-patch32`)** kosinüs benzerliği hesaplanır.
+   - `BenchmarkRunner`, her modeli VRAM'e yalnızca kendi sırası geldiğinde **bir kez (sıcak)** yükleyip 12 nesnenin tamamını koşturur, her nesne sonrası JSON checkpoint kaydeder ve sonunda `benchmark_per_object.csv`, `benchmark_results.json`, `benchmark_summary.md` ile 3 makale grafiğini üretir.
+
+### Yerel Doğrulama Sonuçları (Bölüm 3A — Çevrimdışı CPU Testi)
+- **Birim Testleri (`tests/test_ai_engine.py` + `tests/test_benchmark.py`):** **15/15 test başarıyla geçti** (döndürülmüş asimetrik 3B mesh geri-hizalama testi `CD < 0.035, F@0.05 > 0.90`, 2.5B yarım küre Precision > Recall doğrulaması, görsel özdeşlik testi `SSIM > 0.99`, sentetik veri seti ve notebook JSON doğrulaması).
+- **Uçtan Uca Çevrimdışı Dry-Run (`outputs/stage3_local_dryrun/results`):** 2 sentetik 3B nesne (`Synthetic_Mug`, `Synthetic_BoxDome`) üzerinde `Depth Anything V2 Small` çalıştırılarak tüm değerlendirme akışı doğrulandı:
+  - Ortalama `CD L2 = 0.2051 ± 0.0454`, `F@0.05 = 0.366 ± 0.113` (**`Precision = 0.680`** vs. **`Recall = 0.258`** — 2.5B açık kabuğun eksik arka yüz kaynaklı düşük duyarlılık imzası nicel olarak doğrulandı), `SSIM = 0.610`, sıcak CPU çıkarım `1.04 ± 0.00 sn`.
+
+### Karşılaşılan Sorunlar, İterasyon Günlüğü ve Çözümler *(Bölüm 3A — Yerel Doğrulama)*
+
+| Koşu | Tarih (UTC) | Başarı Oranı | Karşılaşılan Teknik Sorunlar (Kök Neden) | Uygulanan Mühendislik Çözümü |
+| :---: | :---: | :---: | :--- | :--- |
+| **Yerel Test 1** | 2026-12-17 13:10 | **11 / 15** *(Alignment testi başarısız)* | `test_geometry_alignment_recovers_rotated_mesh` testinde $R_y(135^\circ) R_x(90^\circ)$ ile döndürülen asimetrik mesh için `CD = 0.095` kaldı. İki kök neden tespit edildi: (1) Ön normalizasyonun rotasyona duyarlı AABB ile yapılması, (2) kaba $SO(3)$ aramasında yalnızca `R_y @ tilt` çarpım sırasının taranması. | Ön ölçekleme rotasyon-değişmez **RMS yarıçap** eşleştirmesine geçirildi ve kaba $SO(3)$ aramasına hem `R_y @ tilt` hem `tilt @ R_y` sıraları eklendi; **15/15 test geçti**. |
+| **Yerel Dry-Run 2** | 2026-12-17 13:12 | **Başarılı** *(2 görsel ince ayar)* | Uçtan uca dry-run hatasız tamamlandı; ancak üretilen grafiklerin görsel kontrolünde (1) çubuk grafik değer etiketlerinin hata çubuğu (*error bar*) çizgisine değdiği ve (2) yazılımsal renderer'da arka yüzey noktalarının ince kenarlardan hafif sızdığı görüldü. | `plots.py` etiket konumu `bar_height + std + offset` olarak güncellendi; `renderer.py` içine kamera uzayında **arka-yüz eleme *(back-face culling)*** eklendi. |
+
+### Bölüm 3B — Google Colab GPU (12 Nesnelik GSO) Nicel ve Nitel Benchmark Bulguları *(Colab Koşusu Sonrası Doldurulacak)*
+- `notebooks/stage3_colab_benchmark.ipynb` (Colab Pro **L4 / A100 GPU**) çalıştırılıp `stage3_benchmark_report.zip` elde edildiğinde 12 nesne × 3 model (= 36 çıkarım) tam ortalama ± SS tablosu, kategori kırılımı, hata analizi (*failure cases*) ve makale grafikleri bu bölüme işlenecektir.
 
 ---
 
