@@ -179,8 +179,8 @@ python -m ai_engine.cli \
 | **Aşama 0** | Proje Tanımı, Kapsam, Gereksinimler ve Hibrit Mimari Kararları | Tamamlandı |
 | **Aşama 1** | Yerel Altyapı, `rembg` Ön İşleme, `Depth Anything V2 → 3B Nokta Bulutu` ve `TripoSR` Adaptörü | Tamamlandı |
 | **Aşama 2** | Google Colab T4 GPU Kurulumu ve Üçlü Model Doğrulama (`Depth`, `TripoSR`, `Zero123++`) | Tamamlandı |
-| **Aşama 3** | Referans 3B Veri Seti (GSO) Üzerinde Nicel/Nitel Akademik Benchmark | Sırada |
-| **Aşama 4** | Ortak Backend API (`FastAPI`), Asenkron GPU İş Kuyruğu ve İsteğe Bağlı Docker Paketlemesi | Planlandı |
+| **Aşama 3** | Referans 3B Veri Seti (GSO) Üzerinde Nicel/Nitel Akademik Benchmark | Tamamlandı |
+| **Aşama 4** | Ortak Backend API (`FastAPI`), Asenkron GPU İş Kuyruğu ve İsteğe Bağlı Docker Paketlemesi | Sırada |
 | **Aşama 5** | Mobil Uygulama (`Flutter` — Kamera, 3B `.glb`/`.ply` Görüntüleyici ve AR Önizleme) | Planlandı |
 | **Aşama 6** | Web Uygulaması (`Vue 3 + Three.js` — Senkronize Yan Yana 3B Kıyaslama Arayüzü) | Planlandı |
 | **Aşama 7** | Uçtan Uca Değerlendirme, Demo ve Akademik Makale Derlemesi | Planlandı |

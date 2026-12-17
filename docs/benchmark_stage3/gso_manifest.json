@@ -1,0 +1,98 @@
+[
+  {
+    "object_id": "01_footwear_ASICS_GELDirt_Dog_4_SunFlame",
+    "name": "ASICS_GELDirt_Dog_4_SunFlameBlack",
+    "category": "footwear",
+    "gt_mesh_path": "data/gso_benchmark/01_footwear_ASICS_GELDirt_Dog_4_SunFlame/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/01_footwear_ASICS_GELDirt_Dog_4_SunFlame/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "02_footwear_ASICS_GELResolution_5_Flash_",
+    "name": "ASICS_GELResolution_5_Flash_YellowBlackSilver",
+    "category": "footwear",
+    "gt_mesh_path": "data/gso_benchmark/02_footwear_ASICS_GELResolution_5_Flash_/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/02_footwear_ASICS_GELResolution_5_Flash_/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "03_toy_organic_Android_Figure_Panda",
+    "name": "Android_Figure_Panda",
+    "category": "toy_organic",
+    "gt_mesh_path": "data/gso_benchmark/03_toy_organic_Android_Figure_Panda/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/03_toy_organic_Android_Figure_Panda/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "04_toy_organic_Android_Figure_Orange",
+    "name": "Android_Figure_Orange",
+    "category": "toy_organic",
+    "gt_mesh_path": "data/gso_benchmark/04_toy_organic_Android_Figure_Orange/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/04_toy_organic_Android_Figure_Orange/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "05_kitchen_concave_Threshold_Porcelain_Teapot_W",
+    "name": "Threshold_Porcelain_Teapot_White",
+    "category": "kitchen_concave",
+    "gt_mesh_path": "data/gso_benchmark/05_kitchen_concave_Threshold_Porcelain_Teapot_W/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/05_kitchen_concave_Threshold_Porcelain_Teapot_W/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "06_kitchen_concave_Threshold_Bistro_Ceramic_Din",
+    "name": "Threshold_Bistro_Ceramic_Dinner_Plate_Ruby_Ring",
+    "category": "kitchen_concave",
+    "gt_mesh_path": "data/gso_benchmark/06_kitchen_concave_Threshold_Bistro_Ceramic_Din/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/06_kitchen_concave_Threshold_Bistro_Ceramic_Din/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "07_boxed_planar_Animal_Crossing_New_Leaf_Nin",
+    "name": "Animal_Crossing_New_Leaf_Nintendo_3DS_Game",
+    "category": "boxed_planar",
+    "gt_mesh_path": "data/gso_benchmark/07_boxed_planar_Animal_Crossing_New_Leaf_Nin/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/07_boxed_planar_Animal_Crossing_New_Leaf_Nin/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "08_boxed_planar_5_HTP",
+    "name": "5_HTP",
+    "category": "boxed_planar",
+    "gt_mesh_path": "data/gso_benchmark/08_boxed_planar_5_HTP/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/08_boxed_planar_5_HTP/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "09_cylindrical_symmetric_Threshold_Porcelain_Coffee_M",
+    "name": "Threshold_Porcelain_Coffee_Mug_All_Over_Bead_White",
+    "category": "cylindrical_symmetric",
+    "gt_mesh_path": "data/gso_benchmark/09_cylindrical_symmetric_Threshold_Porcelain_Coffee_M/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/09_cylindrical_symmetric_Threshold_Porcelain_Coffee_M/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "10_cylindrical_symmetric_Schleich_African_Black_Rhino",
+    "name": "Schleich_African_Black_Rhino",
+    "category": "cylindrical_symmetric",
+    "gt_mesh_path": "data/gso_benchmark/10_cylindrical_symmetric_Schleich_African_Black_Rhino/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/10_cylindrical_symmetric_Schleich_African_Black_Rhino/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "11_multipart_complex_Razer_Taipan_White_Ambidextr",
+    "name": "Razer_Taipan_White_Ambidextrous_Gaming_Mouse",
+    "category": "multipart_complex",
+    "gt_mesh_path": "data/gso_benchmark/11_multipart_complex_Razer_Taipan_White_Ambidextr/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/11_multipart_complex_Razer_Taipan_White_Ambidextr/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  },
+  {
+    "object_id": "12_multipart_complex_Razer_Taipan_Black_Ambidextr",
+    "name": "Razer_Taipan_Black_Ambidextrous_Gaming_Mouse",
+    "category": "multipart_complex",
+    "gt_mesh_path": "data/gso_benchmark/12_multipart_complex_Razer_Taipan_Black_Ambidextr/gt_normalized.glb",
+    "input_image_path": "data/gso_benchmark/12_multipart_complex_Razer_Taipan_Black_Ambidextr/input_view.png",
+    "source": "hf:hugging-3d/gso-objects"
+  }
+]

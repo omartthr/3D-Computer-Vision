@@ -13,8 +13,8 @@
 | **Aşama 0:** Proje Tanımı, Kapsam, Gereksinimler ve Mimari Kararlar | 1. Giriş (Problem Tanımı & Amaç), 2. İlgili Çalışmalar Çerçevesi, 3. Mimari Tasarım | Tamamlandı |
 | **Aşama 1:** Yerel Altyapı + Depth→Point Cloud & TripoSR Prototipi | 3. Yöntem (Ön İşleme & Derinlik/Feed-Forward Modeller), 4. Deneysel Kurulum | Tamamlandı |
 | **Aşama 2:** Colab GPU Kurulumu ve Üçlü Model Doğrulama (Zero123++ dahil) | 3. Yöntem (Multi-View Diffusion), 4. Deneysel Kurulum (GPU Ortamı) | Tamamlandı |
-| **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Devam Ediyor (Benchmark Motoru & Colab L4/A100 Defteri Hazır) |
-| **Aşama 4:** Ortak Backend API (FastAPI) ve Hibrit GPU Kuyruk Mimarisi | 3. Sistem Mimarisi (Uçtan Uca Uygulama Katmanı) | Bekliyor |
+| **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Tamamlandı |
+| **Aşama 4:** Ortak Backend API (FastAPI) ve Hibrit GPU Kuyruk Mimarisi | 3. Sistem Mimarisi (Uçtan Uca Uygulama Katmanı) | Sırada |
 | **Aşama 5:** Mobil Uygulama (Flutter — Kamera, 3B/AR Görüntüleme) | 3. Sistem Mimarisi (Mobil İstemci), 5. Uygulama Çıktıları | Bekliyor |
 | **Aşama 6:** Web Uygulaması (Vue.js — 3B Karşılaştırma Arayüzü) | 3. Sistem Mimarisi (Web İstemci), 5. Uygulama Çıktıları | Bekliyor |
 | **Aşama 7:** Uçtan Uca Değerlendirme ve Makale Derlemesi | 6. Tartışma & Kısıtlar, 7. Sonuç ve Gelecek Çalışmalar | Bekliyor |
@@ -222,10 +222,10 @@ Aşama 2'de üç modelin tamamının güncel Google Colab Tesla T4 ortamında *(
 
 ---
 
-## Aşama 3 — Referans 3B Veri Seti ve Nicel/Nitel Akademik Benchmark *(Bölüm 3A: Değerlendirme Motoru, Yerel Doğrulama ve Colab Defteri)*
+## Aşama 3 — Referans 3B Veri Seti ve Nicel/Nitel Akademik Benchmark
 
 - **Tarih:** 2026-12-17
-- **Durum:** Benchmark değerlendirme motoru (`ai_engine/benchmark/`), 15/15 birim testi, yerel çevrimdışı uçtan uca doğrulama ve Google Colab Pro L4/A100 çalışma defteri tamamlandı; bir sonraki adımda Colab GPU üzerinde 12 nesnelik GSO koşusu yürütülüp gerçek nicel/nitel bulgular **Bölüm 3B** olarak bu bölüme işlenecektir.
+- **Durum:** Tamamlandı (**12 gerçek GSO nesnesi × 3 model = 36/36 çıkarım** NVIDIA A100-40GB GPU üzerinde **%100 başarı oranıyla** tek koşuda tamamlandı).
 - **Amaç:**
   1. Tek görüntüden 3B rekonstrüksiyon literatüründe standart referans kabul edilen **Google Scanned Objects (GSO)** veri setinden 6 farklı geometri kategorisini (*footwear, toy_organic, kitchen_concave, boxed_planar, cylindrical_symmetric, multipart_complex*) kapsayan **12 nesnelik** tekrarlanabilir bir benchmark alt kümesi hazırlamak.
   2. Ölçek ve poz belirsizliğini (*scale & pose ambiguity*) gideren rotasyon-değişmez ön normalizasyon + küresel $SO(3)$ kaba arama + kırpılmış Umeyama ICP hizalama hattı kurarak üç paradigmayı **Chamfer Distance ($L_2$)**, **F-Score (@0.05 / @0.10)**, **Precision/Recall**, **3B Volumetrik & Yüzey IoU**, **8-Açı PSNR / SSIM / LPIPS / CLIP**, **çıkarım süresi** ve **tepe VRAM** eksenlerinde adil biçimde değerlendirmek.
@@ -260,8 +260,57 @@ Aşama 2'de üç modelin tamamının güncel Google Colab Tesla T4 ortamında *(
 | **Yerel Test 1** | 2026-12-17 13:10 | **11 / 15** *(Alignment testi başarısız)* | `test_geometry_alignment_recovers_rotated_mesh` testinde $R_y(135^\circ) R_x(90^\circ)$ ile döndürülen asimetrik mesh için `CD = 0.095` kaldı. İki kök neden tespit edildi: (1) Ön normalizasyonun rotasyona duyarlı AABB ile yapılması, (2) kaba $SO(3)$ aramasında yalnızca `R_y @ tilt` çarpım sırasının taranması. | Ön ölçekleme rotasyon-değişmez **RMS yarıçap** eşleştirmesine geçirildi ve kaba $SO(3)$ aramasına hem `R_y @ tilt` hem `tilt @ R_y` sıraları eklendi; **15/15 test geçti**. |
 | **Yerel Dry-Run 2** | 2026-12-17 13:12 | **Başarılı** *(2 görsel ince ayar)* | Uçtan uca dry-run hatasız tamamlandı; ancak üretilen grafiklerin görsel kontrolünde (1) çubuk grafik değer etiketlerinin hata çubuğu (*error bar*) çizgisine değdiği ve (2) yazılımsal renderer'da arka yüzey noktalarının ince kenarlardan hafif sızdığı görüldü. | `plots.py` etiket konumu `bar_height + std + offset` olarak güncellendi; `renderer.py` içine kamera uzayında **arka-yüz eleme *(back-face culling)*** eklendi. |
 
-### Bölüm 3B — Google Colab GPU (12 Nesnelik GSO) Nicel ve Nitel Benchmark Bulguları *(Colab Koşusu Sonrası Doldurulacak)*
-- `notebooks/stage3_colab_benchmark.ipynb` (Colab Pro **L4 / A100 GPU**) çalıştırılıp `stage3_benchmark_report.zip` elde edildiğinde 12 nesne × 3 model (= 36 çıkarım) tam ortalama ± SS tablosu, kategori kırılımı, hata analizi (*failure cases*) ve makale grafikleri bu bölüme işlenecektir.
+### Bölüm 3B — Google Colab A100-40GB GPU (12 Nesnelik GSO) Nicel ve Nitel Benchmark Bulguları
+
+#### Deneysel Kurulum ve Veri Seti Özeti
+- **Donanım:** NVIDIA **A100-SXM4-40GB** GPU (`40 GB` VRAM), `83.47 GB` sistem RAM, `PyTorch 2.14.1+cu130`, `transformers 4.57.6`.
+- **Referans 3B Veri Seti (12 Google Scanned Objects Nesnesi — 6 Kategori × 2 Nesne):**
+  1. **`footwear`:** `ASICS_GELDirt_Dog_4_SunFlameBlack`, `ASICS_GELResolution_5_Flash_YellowBlackSilver`
+  2. **`toy_organic`:** `Android_Figure_Panda`, `Android_Figure_Orange`
+  3. **`kitchen_concave`:** `Threshold_Porcelain_Teapot_White`, `Threshold_Bistro_Ceramic_Dinner_Plate_Ruby_Ring`
+  4. **`boxed_planar`:** `Animal_Crossing_New_Leaf_Nintendo_3DS_Game`, `5_HTP`
+  5. **`cylindrical_symmetric`:** `Threshold_Porcelain_Coffee_Mug_All_Over_Bead_White`, `Schleich_African_Black_Rhino`
+  6. **`multipart_complex`:** `Razer_Taipan_White_Ambidextrous_Gaming_Mouse`, `Razer_Taipan_Black_Ambidextrous_Gaming_Mouse`
+- **Değerlendirme Protokolü:** Her nesne için ortak `rembg (u2net)` ön işleme, sıcak *(warm)* model çalıştırma, rotasyon-değişmez RMS + $SO(3)$ kaba arama + 20 iterasyonluk kırpılmış Umeyama ICP hizalama, $N=10{,}000$ nokta üzerinde geometrik metrikler ve 8 kanonik açı (`0°–315°`, `45°` adım) üzerinden görsel metrikler.
+
+#### 1. Genel Nicel Karşılaştırma Tablosu (N = 12 GSO Nesnesi, Ortalama ± Standart Sapma)
+
+| Model / Paradigma | N | Chamfer $L_2$ ↓ | F-Score @0.05 ↑ | Precision @0.05 | Recall @0.05 | F-Score @0.10 ↑ | 3B Vol. IoU ↑ | 3B Yüzey IoU ↑ | PSNR (dB) ↑ | SSIM ↑ | LPIPS ↓ | CLIP ↑ | Çıkarım (sn) ↓ | Tepe VRAM (MB) |
+| :--- | :-: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`depth_pointcloud`** *(Depth Anything V2 Small — 2.5B)* | 12 | 0.1288 ± 0.0369 | 0.552 ± 0.089 | 0.769 ± 0.125 | 0.432 ± 0.077 | 0.780 ± 0.092 | — *(2.5B)* | 0.156 ± 0.030 | 15.18 ± 2.39 | 0.768 ± 0.060 | 0.333 ± 0.065 | **0.838 ± 0.037** | **0.07 ± 0.13** *(sıcak: 0.031)* | **209.8 ± 0.2** |
+| **`triposr`** *(Feed-Forward 3B Mesh)* | 12 | **0.0860 ± 0.0512** | **0.739 ± 0.150** | **0.812 ± 0.114** | **0.691 ± 0.182** | **0.899 ± 0.107** | **0.362 ± 0.165** | 0.290 ± 0.127 | 15.62 ± 2.18 | **0.800 ± 0.049** | **0.245 ± 0.073** | 0.834 ± 0.044 | **2.28 ± 0.10** | **2,380.9 ± 0.0** |
+| **`zero123_instantmesh`** *(Zero123++ v1.2 + InstantMesh Large)* | 12 | 0.0896 ± 0.0573 | 0.704 ± 0.222 | 0.780 ± 0.207 | 0.654 ± 0.246 | 0.871 ± 0.134 | 0.350 ± 0.179 | **0.318 ± 0.212** | **16.05 ± 2.72** | 0.799 ± 0.056 | 0.262 ± 0.072 | 0.833 ± 0.040 | 41.02 ± 9.40 *(sıcak: ~38.2)* | 8,765.0 ± 0.0 |
+
+#### 2. Kategori Bazlı Performans Kırılımı (Chamfer Distance $L_2$ ↓ / F-Score @0.05 ↑)
+
+| Geometri Kategorisi | `depth_pointcloud` | `triposr` | `zero123_instantmesh` | Kategori Kazananı |
+| :--- | :---: | :---: | :---: | :--- |
+| **`boxed_planar`** *(3DS Kutusu, 5-HTP)* | 0.1198 / 0.555 | 0.0561 / 0.884 | **0.0489 / 0.912** | Zero123++ / InstantMesh |
+| **`toy_organic`** *(Android Panda & Turuncu)* | 0.1382 / 0.539 | 0.0885 / 0.653 | **0.0426 / 0.896** | Zero123++ / InstantMesh *(açık farkla)* |
+| **`kitchen_concave`** *(Çaydanlık, Tabak)* | 0.1816 / 0.498 | 0.0682 / **0.815** | **0.0632** / 0.783 | Dengeli *(Tabakta Zero123++ F=1.000)* |
+| **`footwear`** *(ASICS Spor Ayakkabıları)* | 0.0989 / 0.597 | **0.0585 / 0.816** | 0.1058 / 0.621 | TripoSR |
+| **`cylindrical_symmetric`** *(Kupa, Gergedan)* | 0.1352 / 0.539 | 0.1412 / **0.678** | **0.1055** / 0.612 | Karışık *(Kupada Zero123++, Gergedanda TripoSR)* |
+| **`multipart_complex`** *(Razer Beyaz & Siyah Fare)* | **0.0988** / 0.581 | 0.1034 / **0.590** | 0.1714 / 0.398 | TripoSR *(siyah farede Zero123++ hata durumu)* |
+
+#### 3. Görsel ve Veri Çıktı Referansları
+- **Arşivlenmiş Tablo & JSON Kayıtları (Git takipli):** `docs/benchmark_stage3/benchmark_summary.md`, `docs/benchmark_stage3/benchmark_per_object.csv`, `docs/benchmark_stage3/benchmark_results.json`, `docs/benchmark_stage3/gso_manifest.json`
+- **Makale Grafikleri & Nitel Galeri:** `outputs/stage3_gso_benchmark/benchmark_metrics_comparison.png`, `outputs/stage3_gso_benchmark/benchmark_pareto_speed_vs_accuracy.png`, `outputs/stage3_gso_benchmark/benchmark_qualitative_gallery.png`
+
+#### 4. Aşama 3B İterasyon Günlüğü ve Hata Durumu Analizi *(Failure Cases)*
+
+| Koşu | Tarih (UTC) | Başarı Oranı | Karşılaşılan Teknik Sorunlar / Gözlemlenen Hata Durumları | Çözüm / Bilimsel Yorum |
+| :---: | :---: | :---: | :--- | :--- |
+| **Colab A100 Koşusu 1 (Final)** | 2026-12-17 13:55 | **36 / 36 (%100)** | Hiçbir yazılım/CUDA/OOM hatası oluşmadı. Ancak nesne bazlı nitel analizde 2 önemli bilimsel kısıt gözlendi: (1) `Razer_Taipan_Black` (düşük kontrastlı siyah fare) örneğinde Zero123++ çoklu-açı tutarsızlığı nedeniyle `CD=0.2409 / F@0.05=0.209` hata durumu üretti; (2) `hugging-3d/gso-objects` kaynağındaki bazı GSO mesh'lerinin kanonik olmayan yan/yatay yönelimleri özellikle dik poz varsayımıyla eğitilmiş difüzyon modelinin varyansını artırdı (`F@0.05 SS: ±0.222`). | Bu bulgu doğrudan makalenin *Tartışma & Hata Durumu Analizi (Failure Cases)* bölümünde poz hassasiyeti ve düşük kontrastlı koyu nesne kısıtı olarak raporlanacaktır. |
+
+### Makale Notları (Aşama 3 Çıkarımları — Bulgular ve Tartışma Bölümleri İçin)
+1. **2.5B Açık Kabuk Kısıtının Kesin Nicel Kanıtı (Precision vs. Recall Ayrışması):** `Depth Anything V2`, görünen ön yüzeyde yüksek kesinliğe (`Precision@0.05 = 0.769`) ulaşmasına karşın arka yüzeyin tamamen eksik olması nedeniyle duyarlılıkta (`Recall@0.05 = 0.432`) dramatik düşüş yaşamaktadır. Üretken 3B önbilgi kullanan `TripoSR` (`Recall = 0.691`) ve `Zero123++` (`Recall = 0.654`), **Recall'u %51–60 artırırken** Chamfer Distance hatasını **%31–33** (`0.1288 → 0.0860 / 0.0896`) ve algısal LPIPS hatasını **%26** (`0.333 → 0.245`) azaltmaktadır.
+2. **Pareto Üstünlüğü (`TripoSR`) vs. Kategori Uzmanlığı (`Zero123++ / InstantMesh`):**
+   - **Genel ortalama ve verimlilikte lider `TripoSR`:** En düşük Chamfer Distance (`0.0860`), en yüksek F-Score (`0.739 @0.05`, `0.899 @0.10`), en yüksek 3B Volumetrik IoU (`0.362`), en yüksek SSIM (`0.800`) ve en düşük LPIPS (`0.245`) değerlerini **sadece `2.28 sn` çıkarım süresi** (Zero123++'dan **18× daha hızlı**) ve **`2.38 GB` VRAM** (Zero123++'dan **3.7× daha hafif**) ile elde etmiştir.
+   - **Doku ve organik/düzlemsel sadakatte lider `Zero123++ / InstantMesh`:** `toy_organic` (`F@0.05 = 0.896` vs. `0.653`), `boxed_planar` (`0.912` vs. `0.884`) ve porselen tabak (`CD = 0.0193`, `F@0.05 = 1.000`, `Vol. IoU = 0.789`) gibi net dokulu ve belirgin formlu nesnelerde TripoSR'ı geride bırakarak en yüksek ortalama **PSNR (`16.05 dB`)** ve **3B Yüzey IoU (`0.318`)** değerlerine ulaşmıştır.
+3. **Pratik Sistem Tasarımı Çıkarımı (Aşama 4–6 İçin):** Bu ampirik bulgular, kuracağımız Web/Mobil platformdaki **üç modlu kullanıcı deneyimini** doğrudan bilimsel olarak gerekçelendirmektedir:
+   - *Anlık Ön İzleme / Çevrimdışı CPU Modu* → **Depth Anything V2** (`0.03 sn` GPU / `1.0 sn` CPU, `0.2 GB` VRAM)
+   - *Varsayılan Hızlı Tam 3B Üretim (Mobil + AR)* → **TripoSR** (`2.28 sn`, `2.38 GB` VRAM, en kararlı ortalama doğruluk)
+   - *Yüksek Doku / Çoklu-Açı Kalite Modu* → **Zero123++ + InstantMesh** (`~38 sn`, `8.77 GB` VRAM, organik/düzlemsel nesnelerde üstün doku sadakati)
 
 ---
 
