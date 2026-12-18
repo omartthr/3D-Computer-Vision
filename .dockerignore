@@ -1,0 +1,9 @@
+.venv/
+.git/
+.model_cache/
+outputs/
+__pycache__/
+*.pyc
+data/gso_benchmark/
+notebooks/
+assets/

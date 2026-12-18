@@ -7,6 +7,7 @@ execution on Google Colab T4 GPUs as well as local machines.
 
 from __future__ import annotations
 
+import importlib.machinery
 import importlib.util
 import os
 import sys
@@ -54,12 +55,21 @@ def _ensure_tsr_on_path(repo_dir: Optional[str | Path] = None) -> Optional[Path]
     return None
 
 
+def _has_module(name: str) -> bool:
+    if name in sys.modules:
+        return True
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ValueError:
+        return name in sys.modules
+
+
 def _install_torchmcubes_shim_if_needed() -> str:
     """Register a scikit-image backed `torchmcubes` module if native torchmcubes is missing."""
-    if importlib.util.find_spec("torchmcubes") is not None:
-        return "torchmcubes"
+    if _has_module("torchmcubes"):
+        return "skimage_shim" if getattr(sys.modules.get("torchmcubes"), "_is_skimage_shim", False) else "torchmcubes"
 
-    if importlib.util.find_spec("skimage") is None:
+    if not _has_module("skimage"):
         raise RuntimeError(
             "Marching Cubes kütüphanesi bulunamadı (torchmcubes veya scikit-image gerekli)."
         )
@@ -67,6 +77,8 @@ def _install_torchmcubes_shim_if_needed() -> str:
     from skimage.measure import marching_cubes as sk_marching_cubes
 
     shim = types.ModuleType("torchmcubes")
+    shim.__spec__ = importlib.machinery.ModuleSpec("torchmcubes", loader=None)
+    shim._is_skimage_shim = True  # type: ignore[attr-defined]
 
     def marching_cubes(vol: torch.Tensor, thresh: float):
         vol_np = vol.detach().float().cpu().numpy()
@@ -147,10 +159,10 @@ class TripoSRPipeline(BasePipeline):
         found_repo = _ensure_tsr_on_path(tsr_repo_dir)
         dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
         vm = psutil.virtual_memory()
-        has_tsr = importlib.util.find_spec("tsr") is not None
-        has_torchmcubes = importlib.util.find_spec("torchmcubes") is not None
-        has_skimage = importlib.util.find_spec("skimage") is not None
-        has_mcubes = importlib.util.find_spec("mcubes") is not None
+        has_tsr = _has_module("tsr")
+        has_torchmcubes = _has_module("torchmcubes")
+        has_skimage = _has_module("skimage")
+        has_mcubes = _has_module("mcubes")
 
         return {
             "device": dev,

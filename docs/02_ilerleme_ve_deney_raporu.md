@@ -14,9 +14,9 @@
 | **Aşama 1:** Yerel Altyapı + Depth→Point Cloud & TripoSR Prototipi | 3. Yöntem (Ön İşleme & Derinlik/Feed-Forward Modeller), 4. Deneysel Kurulum | Tamamlandı |
 | **Aşama 2:** Colab GPU Kurulumu ve Üçlü Model Doğrulama (Zero123++ dahil) | 3. Yöntem (Multi-View Diffusion), 4. Deneysel Kurulum (GPU Ortamı) | Tamamlandı |
 | **Aşama 3:** Veri Seti ve Nicel/Nitel Benchmark Deneyleri | 4. Deneysel Kurulum (Veri Seti & Metrikler), 5. Bulgular ve Karşılaştırma | Tamamlandı |
-| **Aşama 4:** Ortak Backend API (FastAPI) ve Hibrit GPU Kuyruk Mimarisi | 3. Sistem Mimarisi (Uçtan Uca Uygulama Katmanı) | Sırada |
-| **Aşama 5:** Mobil Uygulama (Flutter — Kamera, 3B/AR Görüntüleme) | 3. Sistem Mimarisi (Mobil İstemci), 5. Uygulama Çıktıları | Bekliyor |
-| **Aşama 6:** Web Uygulaması (Vue.js — 3B Karşılaştırma Arayüzü) | 3. Sistem Mimarisi (Web İstemci), 5. Uygulama Çıktıları | Bekliyor |
+| **Aşama 4:** Ortak Backend API (FastAPI) ve Hibrit GPU Kuyruk Mimarisi | 3. Sistem Mimarisi (Uçtan Uca Uygulama Katmanı) | Tamamlandı |
+| **Aşama 5 (Öne Alındı):** Web Uygulaması (Vue.js 3 + Three.js — 3B Karşılaştırma Arayüzü) | 3. Sistem Mimarisi (Web İstemci), 5. Uygulama Çıktıları | Tamamlandı |
+| **Aşama 6:** Mobil Uygulama (Flutter — Kamera, 3B/AR Görüntüleme) | 3. Sistem Mimarisi (Mobil İstemci), 5. Uygulama Çıktıları | Sırada |
 | **Aşama 7:** Uçtan Uca Değerlendirme ve Makale Derlemesi | 6. Tartışma & Kısıtlar, 7. Sonuç ve Gelecek Çalışmalar | Bekliyor |
 
 ---
@@ -311,6 +311,102 @@ Aşama 2'de üç modelin tamamının güncel Google Colab Tesla T4 ortamında *(
    - *Anlık Ön İzleme / Çevrimdışı CPU Modu* → **Depth Anything V2** (`0.03 sn` GPU / `1.0 sn` CPU, `0.2 GB` VRAM)
    - *Varsayılan Hızlı Tam 3B Üretim (Mobil + AR)* → **TripoSR** (`2.28 sn`, `2.38 GB` VRAM, en kararlı ortalama doğruluk)
    - *Yüksek Doku / Çoklu-Açı Kalite Modu* → **Zero123++ + InstantMesh** (`~38 sn`, `8.77 GB` VRAM, organik/düzlemsel nesnelerde üstün doku sadakati)
+
+---
+
+## Aşama 4 — Ortak Backend API (FastAPI), Asenkron GPU İş Kuyruğu ve Hibrit Çalışma Mimarisi
+
+- **Tarih:** 2026-12-18
+- **Durum:** Tamamlandı (`backend/` modülü, SQLite kalıcı iş deposu, tek-sıralı asenkron GPU işçi kuyruğu, hibrit Colab GPU köprüsü, Cloudflare Tunnel defteri ve opsiyonel Docker paketlemesi tamamlandı; **20/20 birim ve uçtan uca API entegrasyon testi** başarıyla geçti).
+- **Amaç:**
+  1. **Flutter (Mobil)** ve **Vue 3 (Web)** istemcilerinin aynı REST API sözleşmesiyle fotoğraf yükleyip canlı ilerleme takibi yapabileceği, `.glb`/`.obj`/`.ply` 3B çıktıları indirebileceği ve Aşama 3 akademik benchmark sonuçlarını görüntüleyebileceği ortak sunucu katmanını (`backend/`) inşa etmek.
+  2. Eşzamanlı gelen istemci isteklerinin GPU VRAM taşmasına (*CUDA Out of Memory*) yol açmasını önlemek için **HTTP isteğini kilitlemeyen (`202 Accepted`) tek-sıralı asenkron FIFO iş kuyruğu** ve `WAL` modlu `SQLite` kalıcılığı kurmak.
+  3. Yerel CPU geliştirme ortamı ile **Google Colab GPU (T4/L4/A100)** arasında **hibrit çalıştırma** (`REMOTE_GPU_URL` delegasyonu veya doğrudan Colab + Cloudflare Quick Tunnel) sağlamak.
+
+### Yöntem / Uygulanan Adımlar
+
+1. **Modüler FastAPI Servis Katmanı (`backend/app.py`, `backend/models.py`, `backend/config.py`):**
+   - `create_app(settings)` fabrika deseni ile test edilebilir, CORS destekli, Pydantic v2 şema doğrulamalı REST API geliştirildi:
+
+| Yöntem & Uç Nokta | İşlev | Yanıt / Davranış |
+| :--- | :--- | :--- |
+| `GET /api/health` | Donanım (CPU/CUDA), kuyruk derinliği ve 3 modelin erişilebilirlik durumunu döner | `200 OK` (`HealthResponse`) |
+| `POST /api/jobs` | Görüntü dosyası (`JPG/PNG/WEBP`, max 15 MB, Pillow bütünlük doğrulamalı) + model seçimi alır | `202 Accepted` — anında `job_id` döner |
+| `GET /api/jobs/{job_id}` | Canlı aşama (`queued → preprocessing → running_* → comparing → completed`), `%` ilerleme, metrikler ve dosya URL'leri | `200 OK` (`JobDetailResponse`) |
+| `GET /api/jobs` | Oturum (`session_id` / `X-Session-Id`), durum ve arama filtreli geçmiş listesi | `200 OK` (`JobListResponse`) |
+| `DELETE /api/jobs/{job_id}` | Veritabanı kaydını ve diskteki tüm 3B/görsel çıktıları temizler | `200 OK` |
+| `GET /api/files/{job_id}/{rel_path}` | `.glb` (`model/gltf-binary`), `.ply`, `.obj`, `.png` dosyalarını yol-aşımı (*path traversal*) korumasıyla sunar | `200 OK` (`FileResponse`) |
+| `GET /api/benchmark` | Aşama 3'te arşivlenen 12 nesnelik GSO A100 benchmark JSON sonuçlarını Web/Mobil panellere servis eder | `200 OK` (JSON) |
+
+2. **Kalıcı `SQLite` Deposu ve Tek-Sıralı Asenkron İş Kuyruğu (`backend/database.py`, `backend/worker.py`):**
+   - `JobDatabase`, `PRAGMA journal_mode=WAL`, iş parçacığı kilidi (`threading.Lock`) ve deterministik bağlantı kapatma (`contextlib.closing`) ile eşzamanlı okuma/yazma güvenliği sağlar; sunucu yeniden başlatıldığında yarım kalan işleri kurtarır (`recover_stale_jobs`).
+   - `JobQueueWorker`, tek bir arka plan işçi iş parçacığıyla işleri sırayla yürütür; yerel CPU modunda tekrarlanan istekleri hızlandırmak için `rembg` ve `Depth Anything V2` modellerini sıcak (*warm*) tutar; ağır GPU modeller (`TripoSR`, `Zero123++`) arası belleği `unload()` + `torch.cuda.empty_cache()` ile temizler.
+   - **Hibrit Colab GPU Delegasyonu:** Yerel bilgisayarda CUDA bulunmadığında ve `REMOTE_GPU_URL` tanımlıysa, `triposr` veya `zero123` içeren işler otomatik olarak uzak Colab GPU sunucusuna iletilir, durumu canlı yansıtılır ve üretilen `.glb`/`.obj`/`.ply` çıktıları yerel depolamaya aynalanır.
+
+3. **Canlı Colab GPU Sunucusu ve Docker Paketlemesi:**
+   - `notebooks/stage4_colab_gpu_server.ipynb`: Google Colab GPU üzerinde `uvicorn backend.app:app` sunucusunu başlatıp token/kayıt gerektirmeyen **Cloudflare Quick Tunnel** (`https://*.trycloudflare.com`) ile Mobil ve Web istemcilerine açar.
+   - `Dockerfile`, `docker-compose.yml`, `.dockerignore` ve `requirements-backend.txt`: Ekip arkadaşları ve sunucu dağıtımı için isteğe bağlı tek komutluk konteyner altyapısı eklendi.
+
+### Kullanılan Sürümler ve Doğrulama Sonuçları
+- **Backend Paketleri:** `fastapi 0.168.3`, `uvicorn 0.58.0`, `starlette 1.10.0`, `python-multipart 0.0.37`, `httpx 0.29.0`, `pydantic 2.14.4`.
+- **Otomatik Test Paketi (`tests/test_ai_engine.py` + `tests/test_benchmark.py` + `tests/test_backend_api.py`):** **20/20 test başarıyla geçti (`29 sn` toplam)**.
+  - Gerçek uçtan uca entegrasyon testinde (`test_end_to_end_async_depth_job_and_file_download`) `sample_sneaker.jpg` dosyası `POST /api/jobs` ile gönderilerek `< 3 sn` içinde `202 Accepted` alındığı, arka plan kuyruğunun `rembg` + `Depth Anything V2` ile `>50,000` noktalı `.ply` ürettiği, `/api/files/...` üzerinden geçerli ikili `ply` dosyasının indirildiği, `/api/jobs` geçmişinde listelendiği ve `DELETE` ile temizlendiği doğrulandı.
+  - Güvenlik ve doğrulama testlerinde bozuk görsel (`400`), geçersiz uzantı (`400`), geçersiz model adı (`400`), yol aşımı (*path traversal* — `403/404`) ve `/api/benchmark` (12 GSO nesnesi, 36 kayıt — `200`) uç noktaları doğrulandı.
+
+### Karşılaşılan Sorunlar, İterasyon Günlüğü ve Çözümler *(Aşama 4 Deneyim Kaydı)*
+
+| Koşu | Tarih (UTC) | Başarı Oranı | Karşılaşılan Teknik Sorunlar (Kök Neden) | Uygulanan Mühendislik Çözümü |
+| :---: | :---: | :---: | :--- | :--- |
+| **Kurulum 1** | 2026-12-18 14:59 | **Başarısız** *(pip engeli)* | Windows Uygulama Denetimi (*Smart App Control*) `.venv\Scripts\pip.exe` yürütülebilir sarmalayıcısını engelledi (`ApplicationFailedException`). | Paket kurulumu doğrudan imzalı Python yorumlayıcısı üzerinden `.\.venv\Scripts\python.exe -m pip install -r requirements-backend.txt` ile yapılarak sorunsuz tamamlandı. |
+| **Test Koşusu 1** | 2026-12-18 15:03 | **16 / 20** *(`WinError 32`)* | Uçtan uca API testindeki tüm doğrulamalar geçti ancak geçici dizin temizlenirken Windows `jobs.db` üzerinde açık dosya kilidi (`PermissionError: WinError 32`) fırlattı. Kök neden: Python `sqlite3`'te `with conn:` bağlam yöneticisinin yalnızca işlemi commit edip bağlantıyı kapatmaması (`conn.close()` çağrılmaması). | `backend/database.py` içindeki tüm sorgular `contextlib.closing(self._connect())` ile sarılarak her işlem sonrası dosya tanıtıcısının deterministik kapanması sağlandı (üretimde FD sızıntısı da önlendi). |
+| **Test Koşusu 2** | 2026-12-18 15:04 | **17 / 20** *(`ValueError`)* | `TripoSR` `skimage_shim` testi çalıştıktan sonra `GET /api/health` çağrıldığında `importlib.util.find_spec("torchmcubes")` çağrısı `ValueError: torchmcubes.__spec__ is None` hatası verdi (üretimde bir TripoSR işinden sonra sağlık kontrolünün çökmesine yol açabilecek gerçek bir kenar durum). | `ai_engine/pipelines/triposr_pipeline.py` içinde sentetik `torchmcubes` modülüne geçerli `importlib.machinery.ModuleSpec` atandı ve güvenli `_has_module()` yardımcısı eklendi. |
+| **Test Koşusu 3 (Final)** | 2026-12-18 15:05 | **20 / 20 (%100)** | Tüm birim testleri (`ai_engine`, `benchmark`) ve uçtan uca FastAPI kuyruk/indirme/güvenlik testleri sıfır hatayla geçti. | Aşama 4 tamamlandı; API sözleşmesi Flutter (Aşama 5) ve Vue 3 (Aşama 6) istemcileri için donduruldu. |
+
+### Makale Notları (Aşama 4 Çıkarımları — Sistem Mimarisi Bölümü İçin)
+- **İstemci Bağımsız Ortak Servis Katmanı:** Mobil ve Web istemcilerinin doğrudan ağır 3B derin öğrenme modellerini yürütmesi donanımsal olarak mümkün olmadığından, `202 Accepted` + durum sorgulama (*polling*) tabanlı asenkron REST mimarisi hem HTTP zaman aşımı riskini ortadan kaldırmakta hem de tek-sıralı GPU kuyruğu ile 15 GB VRAM'li bulut sunucularında eşzamanlı OOM çökmesini yapısal olarak engellemektedir.
+- **Hibrit Dağıtım Esnekliği:** Aynı `FastAPI` kod tabanı hem yerel CPU geliştirme ortamında (anlık `Depth Anything V2` çıkarımıyla) hem de Google Colab GPU + Cloudflare Tunnel üzerinden tam 3'lü canlı demo sunucusu olarak hiçbir istemci değişikliği gerektirmeden çalışabilmektedir.
+
+---
+
+## Aşama 5 — Web Uygulaması (Vue 3 + Vite + Three.js Etkileşimli 3B Karşılaştırma Arayüzü)
+
+- **Tarih:** 2026-12-18
+- **Sıra Güncellemesi Notu:** Planlanan Aşama 5 (Flutter Mobil) ve Aşama 6 (Vue 3 Web) sırası, Backend API tamamlanır tamamlanmaz tarayıcı üzerinden anında canlı etkileşimli 3B test yapabilmek amacıyla kullanıcı kararıyla değiştirilmiş; önce **Web Uygulaması** geliştirilmiş, **Flutter Mobil Uygulaması** bir sonraki aşamaya alınmıştır.
+- **Durum:** Tamamlandı (`web/` Vue 3 + Vite + Three.js uygulaması geliştirildi, `vite build` üretim derlemesi `1.70 sn`'de sıfır hatayla geçti ve yerel FastAPI + Vite canlı geliştirme sunucuları doğrulandı).
+- **Amaç:**
+  1. Ortak `FastAPI` arka ucuna bağlanarak tek nesne fotoğrafı yükleme, model seçimi (`Depth Anything V2`, `TripoSR`, `Zero123++` veya toplu karşılaştırma) ve canlı asenkron iş takibi sunan modern bir web stüdyosu oluşturmak.
+  2. Üretilen `.ply` (nokta bulutu) ve `.glb` / `.obj` (kapalı 3B mesh) çıktılarını **Three.js** tabanlı etkileşimli 360° görüntüleyicide **senkronize kameralı bölünmüş ekran *(split-view)*** düzeninde yan yana kıyaslamak.
+  3. Geçmiş işlerin aranabilir/filtrelenebilir **Galeri** görünümünü, tek tıkla **Yerel PC ↔ Colab Cloudflare Tunnel** sunucu geçişini ve Aşama 3'teki **12 nesnelik GSO akademik benchmark** verilerinin görsel panelini sunmak.
+
+### Yöntem / Uygulanan Adımlar
+
+1. **Mimari ve Tasarım Sistemi (`web/src/style.css`, `web/src/api.js`, `web/src/App.vue`):**
+   - Proje dokümantasyonuyla tutarlı, yüksek okunabilirlikli açık mimari tasarım dili (`#F8FAFC` zemin, `#FFFFFF` kartlar, `#0F172A` tipografi, `#1D4ED8` / `#0F766E` vurgular, `#111827` 3B sahne) benimsendi.
+   - `web/src/api.js` ile oturum kimliği (`X-Session-Id`) ve dinamik sunucu adresi yönetimi (`localStorage`) kuruldu; üst çubuktaki **Sunucu Seçici** üzerinden tek tıkla yerel `http://127.0.0.1:8000` ile canlı Colab `https://*.trycloudflare.com` arasında geçiş yapılabilmektedir.
+
+2. **Senkronize Three.js 3B Görüntüleyici (`web/src/components/Viewer3D.vue`):**
+   - `GLTFLoader` (`.glb`), `OBJLoader` (`.obj`) ve `PLYLoader` (`.ply`) desteklenir; yüklenen her varlık otomatik merkezlenip `1.28` birim çapına ölçeklenir ve 3 noktalı stüdyo aydınlatması + zemin ızgarasıyla sahnelenir.
+   - `OrbitControls` üzerinden 360° döndürme/yakınlaştırma, mesh'ler için **Tel Kafes *(Wireframe)***, nokta bulutları için **Nokta Boyutu *(Point Size)*** kaydırıcısı, **Derinlik Haritası / Zero123++ 6-Açı Grid** geçiş sekmeleri, otomatik döndürme ve doğrudan `.glb`/`.obj`/`.ply` indirme düğmeleri eklendi.
+   - **Senkronize Bölünmüş Ekran:** Herhangi bir 3B penceredeki kamera hareketi `camera-move` olayıyla (`isApplyingSync` döngü korumasıyla) diğer tüm açık 3B pencerelere anlık yansıtılır.
+
+3. **Üç Ana Uygulama Görünümü:**
+   - **3B Üret & Kıyasla (`StudioView.vue`):** Sürükle-bırak yükleme, `rembg` arka plan temizlenmiş önizleme, `/api/health` tabanlı canlı donanım/erişilebilirlik rozetleri, gelişmiş parametre paneli (`rembg` modeli, FoV, difüzyon adımı, ablasyon anahtarı), canlı ilerleme çubuğu, 1–3 sütunlu senkronize 3B görüntüleyici ve canlı metrik tablosu.
+   - **Geçmiş & Galeri (`GalleryView.vue`):** `GET /api/jobs` entegrasyonu, dosya adı / job ID arama, durum ve oturum filtresi, 3B stüdyoda yeniden açma ve silme.
+   - **Akademik Benchmark (`BenchmarkView.vue`):** `GET /api/benchmark` üzerinden Aşama 3'teki **12 GSO nesnesi × 3 model (36 değerlendirme)** sonuçlarını KPI kartları, 6 metrikli karşılaştırma çubukları, genel Ortalama ± SS tablosu ve kategori filtreli 36 satırlık nesne detay tablosuyla canlı sunar.
+
+### Kullanılan Sürümler ve Doğrulama Sonuçları
+- **Ön Yüz Yığını:** Node.js `v24.18.0`, npm `11.16.0`, `vue 3.5.13`, `vite 6.4.6`, `@vitejs/plugin-vue 5.2.1`, `three 0.172.0`.
+- **Üretim Derlemesi (`npm run build`):** `28` modül `1.70 sn` içinde sıfır hatayla derlendi (`index.css`: `18.62 kB` / `4.03 kB gzip`, `index.js`: `713.01 kB` / `194.34 kB gzip`).
+- **Canlı Çalıştırma Doğrulaması:** FastAPI (`http://127.0.0.1:8000`) ve Vite (`http://localhost:5173`) eşzamanlı başlatılarak uçtan uca canlı tarayıcı testine hazır hâle getirildi.
+
+### Karşılaşılan Sorunlar, İterasyon Günlüğü ve Çözümler *(Aşama 5 Deneyim Kaydı)*
+
+| Koşu | Tarih (UTC) | Başarı Oranı | Karşılaşılan Teknik Sorunlar (Kök Neden) | Uygulanan Mühendislik Çözümü |
+| :---: | :---: | :---: | :--- | :--- |
+| **Kurulum & Derleme 1** | 2026-12-18 15:12 | **Başarılı** *(0 hata)* | `npm install` sırasında `npm 11` güvenlik politikası `esbuild` postinstall betiği için bilgi uyarısı (`allow-scripts`) verdi; ancak `vite build` mevcut platform ikilisiyle `1.70 sn` içinde sorunsuz tamamlandı. | `web/node_modules/` ve `web/dist/` `.gitignore` içine eklendi; Vite geliştirme sunucusuna `/api` proxy kuralı tanımlandı. |
+
+### Makale Notları (Aşama 5 Çıkarımları — Web İstemci Bölümü İçin)
+- **Senkronize Çoklu-Model Görsel Kıyaslama:** Aynı 2B fotoğraftan üretilen nokta bulutu (`.ply`) ve kapalı 3B ağların (`.glb`) tek bir kamera etkileşimiyle eşzamanlı döndürülebilmesi, nicel metriklerin *(Chamfer Distance, Recall)* ötesinde arka yüz eksikliği ve doku kalitesi farklarının son kullanıcı ve araştırmacılar tarafından anında gözlemlenmesini sağlamaktadır.
 
 ---
 

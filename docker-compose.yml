@@ -1,0 +1,18 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: single-image-3d-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - BACKEND_STORAGE_DIR=/app/storage
+      - BACKEND_DB_PATH=/app/storage/jobs.db
+      - MODEL_CACHE_DIR=/app/.model_cache
+      # Optional: point to Colab Cloudflare Tunnel URL for hybrid TripoSR / Zero123++ execution
+      - REMOTE_GPU_URL=${REMOTE_GPU_URL:-}
+    volumes:
+      - ./outputs/api_storage:/app/storage
+      - ./.model_cache:/app/.model_cache
+    restart: unless-stopped

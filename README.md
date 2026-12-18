@@ -164,10 +164,23 @@ python -m ai_engine.cli \
 | `--depth-on-masked` | `False` | Derinlik kestirimini arka planı silinmiş görsel üzerinde çalıştırır |
 | `--fov` | `50.0` | Geri yansıtma için varsayılan kamera görüş açısı (derece) |
 
-### 4. Birim Testleri
+### 4. Ortak Backend API + Web Stüdyosunu Başlat
 
 ```powershell
-.\.venv\Scripts\python.exe -c "import tempfile; from pathlib import Path; import tests.test_ai_engine as t; [getattr(t, f)(Path(tempfile.mkdtemp())) if getattr(t, f).__code__.co_argcount==1 else getattr(t, f)() for f in dir(t) if f.startswith('test_')]; print('All unit tests passed!')"
+# Terminal 1 — FastAPI Backend (http://127.0.0.1:8000/docs)
+pip install -r requirements-backend.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --host 0.0.0.0 --port 8000 --reload
+
+# Terminal 2 — Vue 3 + Three.js Web Stüdyosu (http://localhost:5173)
+cd web
+npm install
+npm run dev
+```
+
+### 5. Birim ve Entegrasyon Testleri
+
+```powershell
+.\.venv\Scripts\python.exe -c "import tempfile; from pathlib import Path; import tests.test_ai_engine as t1, tests.test_benchmark as t2, tests.test_backend_api as t3; [getattr(m, f)(Path(tempfile.mkdtemp())) if getattr(m, f).__code__.co_argcount==1 else getattr(m, f)() for m in (t1,t2,t3) for f in sorted(dir(m)) if f.startswith('test_')]; print('All 20 tests passed!')"
 ```
 
 ---
@@ -180,9 +193,9 @@ python -m ai_engine.cli \
 | **Aşama 1** | Yerel Altyapı, `rembg` Ön İşleme, `Depth Anything V2 → 3B Nokta Bulutu` ve `TripoSR` Adaptörü | Tamamlandı |
 | **Aşama 2** | Google Colab T4 GPU Kurulumu ve Üçlü Model Doğrulama (`Depth`, `TripoSR`, `Zero123++`) | Tamamlandı |
 | **Aşama 3** | Referans 3B Veri Seti (GSO) Üzerinde Nicel/Nitel Akademik Benchmark | Tamamlandı |
-| **Aşama 4** | Ortak Backend API (`FastAPI`), Asenkron GPU İş Kuyruğu ve İsteğe Bağlı Docker Paketlemesi | Sırada |
-| **Aşama 5** | Mobil Uygulama (`Flutter` — Kamera, 3B `.glb`/`.ply` Görüntüleyici ve AR Önizleme) | Planlandı |
-| **Aşama 6** | Web Uygulaması (`Vue 3 + Three.js` — Senkronize Yan Yana 3B Kıyaslama Arayüzü) | Planlandı |
+| **Aşama 4** | Ortak Backend API (`FastAPI`), Asenkron GPU İş Kuyruğu ve İsteğe Bağlı Docker Paketlemesi | Tamamlandı |
+| **Aşama 5** | Web Uygulaması (`Vue 3 + Vite + Three.js` — Senkronize Yan Yana 3B Kıyaslama & Benchmark Paneli) | Tamamlandı |
+| **Aşama 6** | Mobil Uygulama (`Flutter` — Kamera, 3B `.glb`/`.ply` Görüntüleyici ve AR Önizleme) | Sırada |
 | **Aşama 7** | Uçtan Uca Değerlendirme, Demo ve Akademik Makale Derlemesi | Planlandı |
 
 ---

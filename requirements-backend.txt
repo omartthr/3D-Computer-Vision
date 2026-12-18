@@ -1,0 +1,5 @@
+# Shared Backend API dependencies (FastAPI + Uvicorn + Multipart + HTTPX test/proxy client)
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+httpx>=0.27.0

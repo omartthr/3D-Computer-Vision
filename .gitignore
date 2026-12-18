@@ -18,6 +18,10 @@ outputs/
 # Keep sample metadata / small docs if explicitly tracked
 !outputs/.gitkeep
 
+# Web (Vue 3 + Vite)
+web/node_modules/
+web/dist/
+
 # OS / IDE
 .DS_Store
 Thumbs.db
