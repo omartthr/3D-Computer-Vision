@@ -319,3 +319,44 @@ def test_option_a_quality_defaults_and_uv_glb_export(tmp_path: Path) -> None:
     reloaded = trimesh.load(str(glb_path), force="mesh")
     assert glb_path.stat().st_size > 100
     assert reloaded.visual.kind == "texture"
+
+
+def test_hunyuan3d_readiness_and_cpu_skip(tmp_path: Path) -> None:
+    import trimesh
+    from ai_engine.pipelines.hunyuan3d_pipeline import Hunyuan3DPipeline, _normalize_mesh_preserve_visual
+    from ai_engine.schemas import PreprocessResult
+
+    info = Hunyuan3DPipeline.check_readiness()
+    assert "hy3dgen_available" in info
+    assert "ready_for_inference" in info
+    assert "ready_for_texture_paint" in info
+
+    pipe = Hunyuan3DPipeline(device="cpu", variant="v2mini")
+    assert pipe.model_id == "tencent/Hunyuan3D-2mini"
+    assert pipe.shape_subfolder == "hunyuan3d-dit-v2-mini"
+
+    dummy_img = tmp_path / "dummy.png"
+    dummy_img.write_bytes(b"")
+    pp = PreprocessResult(
+        input_path=str(dummy_img),
+        rgba_path=str(dummy_img),
+        rgb_on_bg_path=str(dummy_img),
+        context_rgb_path=str(dummy_img),
+        mask_path=str(dummy_img),
+        original_size=[512, 512],
+        processed_size=[512, 512],
+        bbox_xyxy=[0, 0, 512, 512],
+        foreground_coverage=0.3,
+        elapsed_sec=0.1,
+        peak_ram_mb=100.0,
+        rembg_model="u2net",
+    )
+    res = pipe.run(pp, tmp_path)
+    if not info["cuda_available"]:
+        assert res.status == "skipped"
+
+    box = trimesh.creation.box(extents=[4.0, 2.0, 2.0])
+    box.apply_translation([10.0, -5.0, 3.0])
+    norm = _normalize_mesh_preserve_visual(box)
+    assert np.allclose(norm.extents.max(), 1.0, atol=1e-4)
+    assert np.allclose(norm.bounds.mean(axis=0), [0.0, 0.0, 0.0], atol=1e-4)

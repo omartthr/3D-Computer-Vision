@@ -22,6 +22,7 @@ class BackendSettings:
     model_cache_dir: Path = field(default_factory=lambda: Path(os.environ.get("MODEL_CACHE_DIR", ".model_cache")))
     tsr_repo_dir: Optional[str] = field(default_factory=lambda: os.environ.get("TRIPOSR_DIR"))
     instantmesh_repo_dir: Optional[str] = field(default_factory=lambda: os.environ.get("INSTANTMESH_DIR"))
+    hunyuan3d_repo_dir: Optional[str] = field(default_factory=lambda: os.environ.get("HUNYUAN3D_DIR"))
     remote_gpu_url: Optional[str] = field(default_factory=lambda: os.environ.get("REMOTE_GPU_URL") or None)
     max_upload_mb: int = field(default_factory=lambda: int(os.environ.get("MAX_UPLOAD_MB", "15")))
     cors_origins: List[str] = field(

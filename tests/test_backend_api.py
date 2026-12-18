@@ -34,9 +34,9 @@ def test_health_and_root_endpoints(tmp_path: Path) -> None:
         assert r_health.status_code == 200
         data = r_health.json()
         assert data["status"] == "ok"
-        assert len(data["pipelines"]) == 3
+        assert len(data["pipelines"]) == 4
         names = [p["name"] for p in data["pipelines"]]
-        assert names == ["depth_pointcloud", "triposr", "zero123"]
+        assert names == ["depth_pointcloud", "triposr", "zero123", "hunyuan3d"]
         assert data["pipelines"][0]["available"] is True
 
 

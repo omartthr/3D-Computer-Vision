@@ -53,7 +53,7 @@ onMounted(() => checkConnection())
           <div class="brand-accent"></div>
           <div>
             <div class="brand-title">Single-Image 3D Studio</div>
-            <div class="brand-sub">Depth Anything V2 · TripoSR · Zero123++ / InstantMesh</div>
+            <div class="brand-sub">Depth Anything V2 · TripoSR · Zero123++ · Hunyuan3D-2</div>
           </div>
         </div>
 

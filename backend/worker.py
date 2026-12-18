@@ -15,7 +15,7 @@ import torch
 from ai_engine.compare import generate_comparison_artifacts
 from ai_engine.download_models import setup_local_cache_env
 from ai_engine.metrics import get_environment_info
-from ai_engine.pipelines import DepthPointCloudPipeline, TripoSRPipeline, Zero123Pipeline
+from ai_engine.pipelines import DepthPointCloudPipeline, Hunyuan3DPipeline, TripoSRPipeline, Zero123Pipeline
 from ai_engine.preprocessing import ImagePreprocessor
 from ai_engine.schemas import PreprocessConfig
 from backend.config import BackendSettings
@@ -26,6 +26,7 @@ STAGE_LABELS = {
     "depth_pointcloud": "Derinlik Tabanlı 3B Nokta Bulutu üretiliyor...",
     "triposr": "TripoSR ile kapalı 3B Mesh üretiliyor...",
     "zero123": "Zero123++ / InstantMesh ile çoklu-açı 3B Mesh üretiliyor...",
+    "hunyuan3d": "Hunyuan3D-2 (DiT + PBR) ile yüksek detaylı 3B Mesh üretiliyor...",
 }
 
 
@@ -130,7 +131,7 @@ class JobQueueWorker:
             return False
         if torch.cuda.is_available():
             return False
-        return any(p in {"triposr", "zero123"} for p in selected_pipelines)
+        return any(p in {"triposr", "zero123", "hunyuan3d"} for p in selected_pipelines)
 
     def _delegate_job_to_remote_gpu(self, job: Dict[str, Any], job_dir: Path) -> None:
         """Forward job to remote Colab FastAPI GPU server, poll status, and mirror files locally."""
@@ -160,6 +161,9 @@ class JobQueueWorker:
                     "diffusion_steps": str(options.get("diffusion_steps", 75)),
                     "export_texmap": str(bool(options.get("export_texmap", True))).lower(),
                     "triposr_mc_res": str(options.get("triposr_mc_res", 320)),
+                    "hunyuan3d_variant": str(options.get("hunyuan3d_variant", "v2")),
+                    "hunyuan3d_steps": str(options.get("hunyuan3d_steps", 30)),
+                    "hunyuan3d_texture": str(bool(options.get("hunyuan3d_texture", True))).lower(),
                 }
                 resp = client.post(f"{remote_base}/api/jobs", files=files, data=data)
                 resp.raise_for_status()
@@ -288,7 +292,7 @@ class JobQueueWorker:
             if pname == "depth_pointcloud":
                 pipe = self._get_depth_pipeline(fov_deg=fov_deg, depth_on_masked=depth_on_masked)
                 # Keep lightweight depth model warm when running alone on CPU; unload before heavy GPU models
-                unload_after = any(p in {"triposr", "zero123"} for p in selected_pipelines)
+                unload_after = any(p in {"triposr", "zero123", "hunyuan3d"} for p in selected_pipelines)
             elif pname == "triposr":
                 pipe = TripoSRPipeline(
                     tsr_repo_dir=self.settings.tsr_repo_dir,
@@ -300,6 +304,13 @@ class JobQueueWorker:
                     config_name=options.get("instantmesh_config", "instant-mesh-large.yaml"),
                     diffusion_steps=int(options.get("diffusion_steps", 75)),
                     export_texmap=bool(options.get("export_texmap", True)),
+                )
+            elif pname == "hunyuan3d":
+                pipe = Hunyuan3DPipeline(
+                    hunyuan3d_dir=self.settings.hunyuan3d_repo_dir,
+                    variant=str(options.get("hunyuan3d_variant", "v2")),
+                    num_inference_steps=int(options.get("hunyuan3d_steps", 30)),
+                    enable_texture=bool(options.get("hunyuan3d_texture", True)),
                 )
             else:
                 continue

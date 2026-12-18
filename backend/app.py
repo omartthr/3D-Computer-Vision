@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse
 from PIL import Image
 
 from ai_engine.metrics import get_environment_info
-from ai_engine.pipelines import TripoSRPipeline, Zero123Pipeline
+from ai_engine.pipelines import Hunyuan3DPipeline, TripoSRPipeline, Zero123Pipeline
 from backend import __version__
 from backend.config import BackendSettings
 from backend.database import JobDatabase
@@ -34,7 +34,7 @@ from backend.worker import JobQueueWorker
 
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
-VALID_PIPELINES = {"depth_pointcloud", "triposr", "zero123"}
+VALID_PIPELINES = {"depth_pointcloud", "triposr", "zero123", "hunyuan3d"}
 
 CUSTOM_MIME_TYPES = {
     ".glb": "model/gltf-binary",
@@ -49,7 +49,7 @@ CUSTOM_MIME_TYPES = {
 def _parse_pipelines_param(raw: str) -> List[str]:
     text = (raw or "depth_pointcloud").strip().lower()
     if text == "all":
-        return ["depth_pointcloud", "triposr", "zero123"]
+        return ["depth_pointcloud", "triposr", "zero123", "hunyuan3d"]
     items = [x.strip() for x in text.split(",") if x.strip()]
     if not items:
         return ["depth_pointcloud"]
@@ -57,7 +57,7 @@ def _parse_pipelines_param(raw: str) -> List[str]:
     if invalid:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Geçersiz model seçimi: {invalid}. Geçerli seçenekler: depth_pointcloud, triposr, zero123, all",
+            detail=f"Geçersiz model seçimi: {invalid}. Geçerli seçenekler: depth_pointcloud, triposr, zero123, hunyuan3d, all",
         )
     # Preserve order while deduplicating
     seen: set[str] = set()
@@ -74,6 +74,7 @@ def _build_capabilities(settings: BackendSettings) -> List[PipelineCapability]:
     has_remote = bool(settings.remote_gpu_url)
     tsr_info = TripoSRPipeline.check_readiness(tsr_repo_dir=settings.tsr_repo_dir)
     z123_info = Zero123Pipeline.check_readiness(instantmesh_dir=settings.instantmesh_repo_dir)
+    hy3d_info = Hunyuan3DPipeline.check_readiness(hunyuan3d_dir=settings.hunyuan3d_repo_dir)
 
     caps: List[PipelineCapability] = [
         PipelineCapability(
@@ -161,6 +162,48 @@ def _build_capabilities(settings: BackendSettings) -> List[PipelineCapability]:
             )
         )
 
+    if has_cuda and hy3d_info["ready_for_inference"]:
+        tex_note = (
+            "PBR doku boyama hazır"
+            if hy3d_info["ready_for_texture_paint"]
+            else "Şekil üretimi hazır (PBR rasterizer opsiyonel)"
+        )
+        caps.append(
+            PipelineCapability(
+                name="hunyuan3d",
+                display_name="Hunyuan3D-2 (Yeni Nesil DiT + PBR 3B)",
+                paradigm="3D Native Flow-Matching DiT + PBR Paint (Closed Mesh)",
+                output_formats=[".glb", ".obj", ".png"],
+                available=True,
+                execution_target="local_gpu",
+                note=f"2025/2026 SOTA keskin geometri & PBR doku ({tex_note}; L4/A100 önerilir).",
+            )
+        )
+    elif has_remote:
+        caps.append(
+            PipelineCapability(
+                name="hunyuan3d",
+                display_name="Hunyuan3D-2 (Yeni Nesil DiT + PBR 3B)",
+                paradigm="3D Native Flow-Matching DiT + PBR Paint (Closed Mesh)",
+                output_formats=[".glb", ".obj", ".png"],
+                available=True,
+                execution_target="remote_colab_gpu",
+                note="Bağlı Colab GPU sunucusu üzerinden çalıştırılır.",
+            )
+        )
+    else:
+        caps.append(
+            PipelineCapability(
+                name="hunyuan3d",
+                display_name="Hunyuan3D-2 (Yeni Nesil DiT + PBR 3B)",
+                paradigm="3D Native Flow-Matching DiT + PBR Paint (Closed Mesh)",
+                output_formats=[".glb", ".obj", ".png"],
+                available=False,
+                execution_target="unavailable",
+                note="Colab Pro L4 (22.5 GB) / A100 (40 GB) veya T4 CUDA GPU gerektirir.",
+            )
+        )
+
     return caps
 
 
@@ -238,6 +281,9 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
         instantmesh_config: str = Form("instant-mesh-large.yaml", description="InstantMesh yapılandırması"),
         export_texmap: bool = Form(True, description="Zero123++ / InstantMesh için yüksek çözünürlüklü UV doku kaplaması"),
         triposr_mc_res: int = Form(320, description="TripoSR Marching Cubes çözünürlüğü (GPU: 256-320)"),
+        hunyuan3d_variant: str = Form("v2", description="Hunyuan3D-2 varyantı (v2 veya v2mini)"),
+        hunyuan3d_steps: int = Form(30, description="Hunyuan3D-2 DiT çıkarım adım sayısı"),
+        hunyuan3d_texture: bool = Form(True, description="Hunyuan3D-2 PBR doku boyaması (L4/A100 önerilir)"),
         x_session_id: Optional[str] = Header(default=None),
     ) -> JobCreateResponse:
         selected = _parse_pipelines_param(pipelines)
@@ -285,6 +331,9 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
             "instantmesh_config": instantmesh_config,
             "export_texmap": export_texmap,
             "triposr_mc_res": max(128, min(384, int(triposr_mc_res))),
+            "hunyuan3d_variant": hunyuan3d_variant if hunyuan3d_variant in {"v2", "v2mini"} else "v2",
+            "hunyuan3d_steps": max(5, min(60, int(hunyuan3d_steps))),
+            "hunyuan3d_texture": bool(hunyuan3d_texture),
         }
         job = db.create_job(
             job_id=job_id,

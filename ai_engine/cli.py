@@ -11,7 +11,7 @@ from typing import List
 from ai_engine.compare import generate_comparison_artifacts
 from ai_engine.download_models import setup_local_cache_env
 from ai_engine.metrics import get_environment_info
-from ai_engine.pipelines import DepthPointCloudPipeline, TripoSRPipeline, Zero123Pipeline
+from ai_engine.pipelines import DepthPointCloudPipeline, Hunyuan3DPipeline, TripoSRPipeline, Zero123Pipeline
 from ai_engine.preprocessing import ImagePreprocessor
 from ai_engine.schemas import PreprocessConfig
 
@@ -25,7 +25,7 @@ def parse_args() -> argparse.Namespace:
         "--pipelines",
         nargs="+",
         default=["depth_pointcloud"],
-        choices=["depth_pointcloud", "triposr", "zero123"],
+        choices=["depth_pointcloud", "triposr", "zero123", "hunyuan3d"],
         help="Çalıştırılacak 3B çıkarım hatları",
     )
     parser.add_argument("--output-dir", type=str, default="outputs/latest", help="Çıktı klasörü")
@@ -40,6 +40,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--instantmesh-config", type=str, default="instant-mesh-large.yaml", help="InstantMesh config YAML adı")
     parser.add_argument("--diffusion-steps", type=int, default=75, help="Zero123++ difüzyon adım sayısı")
     parser.add_argument("--zero123-mode", type=str, default="auto", choices=["auto", "instantmesh", "multiview_only"], help="Zero123++ çalışma modu")
+    parser.add_argument("--hunyuan3d-dir", type=str, default=None, help="Hunyuan3D-2 repo dizini (örn. /content/Hunyuan3D-2)")
+    parser.add_argument("--hunyuan3d-variant", type=str, default="v2", choices=["v2", "v2mini"], help="Hunyuan3D-2 model varyantı (v2 veya v2mini)")
+    parser.add_argument("--hunyuan3d-steps", type=int, default=30, help="Hunyuan3D-2 DiT çıkarım adım sayısı")
+    parser.add_argument("--hunyuan3d-no-texture", action="store_true", help="Hunyuan3D-2 PBR doku boyamayı kapat (yalnızca yüksek detaylı 3B şekil)")
     parser.add_argument("--allow-low-ram", action="store_true", help="TripoSR CPU düşük RAM korumasını devre dışı bırak")
     parser.add_argument("--compare", action="store_true", help="Yan yana karşılaştırma görseli ve Markdown tablosu üret")
     return parser.parse_args()
@@ -92,6 +96,13 @@ def main() -> None:
                 config_name=args.instantmesh_config,
                 diffusion_steps=args.diffusion_steps,
                 mode=args.zero123_mode,
+            )
+        elif name == "hunyuan3d":
+            pipe = Hunyuan3DPipeline(
+                hunyuan3d_dir=args.hunyuan3d_dir,
+                variant=args.hunyuan3d_variant,
+                num_inference_steps=args.hunyuan3d_steps,
+                enable_texture=not args.hunyuan3d_no_texture,
             )
         else:
             continue

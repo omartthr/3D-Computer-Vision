@@ -22,6 +22,9 @@ const depthOnMasked = ref(false)
 const diffusionSteps = ref(75)
 const exportTexmap = ref(true)
 const triposrMcRes = ref(320)
+const hunyuan3dVariant = ref('v2')
+const hunyuan3dSteps = ref(30)
+const hunyuan3dTexture = ref(true)
 
 const submitting = ref(false)
 const submitError = ref('')
@@ -79,6 +82,7 @@ const viewerCards = computed(() => {
       depth_pointcloud: 'Depth Anything V2 (2.5B Nokta Bulutu)',
       triposr: 'TripoSR (Feed-Forward 3B Mesh)',
       zero123_instantmesh: 'Zero123++ / InstantMesh (Diffusion 3B)',
+      hunyuan3d: 'Hunyuan3D-2 (3D Native DiT + PBR)',
     }
 
     return {
@@ -129,7 +133,7 @@ function selectAllAvailable() {
   if (availablePipelineNames.value.length > 0) {
     selectedPipelines.value = [...availablePipelineNames.value]
   } else {
-    selectedPipelines.value = ['depth_pointcloud', 'triposr', 'zero123']
+    selectedPipelines.value = ['depth_pointcloud', 'triposr', 'zero123', 'hunyuan3d']
   }
 }
 
@@ -194,6 +198,9 @@ async function handleSubmit() {
       diffusionSteps: diffusionSteps.value,
       exportTexmap: exportTexmap.value,
       triposrMcRes: triposrMcRes.value,
+      hunyuan3dVariant: hunyuan3dVariant.value,
+      hunyuan3dSteps: hunyuan3dSteps.value,
+      hunyuan3dTexture: hunyuan3dTexture.value,
     })
     activeJob.value = {
       ...created,
@@ -291,7 +298,7 @@ onBeforeUnmount(() => {
 
         <div class="pipeline-list">
           <label
-            v-for="key in ['depth_pointcloud', 'triposr', 'zero123']"
+            v-for="key in ['depth_pointcloud', 'triposr', 'zero123', 'hunyuan3d']"
             :key="key"
             class="pipe-option"
             :class="{
@@ -355,6 +362,21 @@ onBeforeUnmount(() => {
             <label>
               <span>Zero123++ Adım</span>
               <input type="number" v-model.number="diffusionSteps" min="25" max="100" step="5" />
+            </label>
+            <label>
+              <span>Hunyuan3D-2 Varyant</span>
+              <select v-model="hunyuan3dVariant">
+                <option value="v2">Hunyuan3D-2 (Tam — L4/A100)</option>
+                <option value="v2mini">Hunyuan3D-2mini (Hızlı — T4/L4)</option>
+              </select>
+            </label>
+            <label>
+              <span>Hunyuan3D Adım</span>
+              <input type="number" v-model.number="hunyuan3dSteps" min="10" max="50" step="5" />
+            </label>
+            <label class="inline-chk">
+              <input type="checkbox" v-model="hunyuan3dTexture" />
+              <span>Hunyuan3D-2 PBR Doku Boyama (L4/A100 önerilir)</span>
             </label>
             <label class="inline-chk">
               <input type="checkbox" v-model="exportTexmap" />

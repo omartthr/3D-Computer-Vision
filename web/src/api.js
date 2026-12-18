@@ -67,6 +67,9 @@ export async function createJob({
   diffusionSteps = 75,
   exportTexmap = true,
   triposrMcRes = 320,
+  hunyuan3dVariant = 'v2',
+  hunyuan3dSteps = 30,
+  hunyuan3dTexture = true,
 }) {
   const form = new FormData()
   form.append('file', file)
@@ -78,6 +81,9 @@ export async function createJob({
   form.append('diffusion_steps', String(diffusionSteps))
   form.append('export_texmap', String(exportTexmap))
   form.append('triposr_mc_res', String(triposrMcRes))
+  form.append('hunyuan3d_variant', String(hunyuan3dVariant))
+  form.append('hunyuan3d_steps', String(hunyuan3dSteps))
+  form.append('hunyuan3d_texture', String(hunyuan3dTexture))
 
   return requestJson('/api/jobs', { method: 'POST', body: form })
 }
