@@ -255,7 +255,7 @@ class Hunyuan3DPipeline(BasePipeline):
             )
 
         try:
-            with track_resources(use_cuda=True) as mon:
+            with track_resources() as mon:
                 # --- Stage 1: Load & run 3D Native DiT Shape Generator ---
                 t_load0 = time.perf_counter()
                 from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
