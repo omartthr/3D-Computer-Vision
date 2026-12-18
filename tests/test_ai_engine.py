@@ -285,3 +285,37 @@ def test_patch_instantmesh_synthesizer_chunking_exact_equivalence(tmp_path: Path
     _, _, w_pat = dec_pat.get_geometry_prediction(feats, idx)
 
     assert torch.allclose(w_ref, w_pat, atol=1e-6)
+
+
+def test_option_a_quality_defaults_and_uv_glb_export(tmp_path: Path) -> None:
+    import trimesh
+    from PIL import Image
+
+    # 1) Verify Option A defaults
+    z_pipe = Zero123Pipeline(device="cpu")
+    assert z_pipe.export_texmap is True
+    t_pipe_cuda = TripoSRPipeline(device="cuda")
+    assert t_pipe_cuda.mc_resolution == 320
+
+    # 2) Verify UV-textured OBJ loaded with process=False preserves texture in GLB export
+    tex_img = Image.fromarray(np.full((16, 16, 3), [40, 120, 220], dtype=np.uint8))
+    tex_path = tmp_path / "albedo.png"
+    tex_img.save(tex_path)
+    mtl_path = tmp_path / "quad.mtl"
+    mtl_path.write_text("newmtl mat0\nKd 1 1 1\nmap_Kd albedo.png\n", encoding="utf-8")
+    obj_path = tmp_path / "quad.obj"
+    obj_path.write_text(
+        "mtllib quad.mtl\n"
+        "usemtl mat0\n"
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
+        "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+        "f 1/1 2/2 3/3\nf 1/1 3/3 4/4\n",
+        encoding="utf-8",
+    )
+    loaded = trimesh.load(str(obj_path), force="mesh", process=False)
+    assert loaded.visual.kind == "texture"
+    glb_path = tmp_path / "quad.glb"
+    loaded.export(str(glb_path))
+    reloaded = trimesh.load(str(glb_path), force="mesh")
+    assert glb_path.stat().st_size > 100
+    assert reloaded.visual.kind == "texture"

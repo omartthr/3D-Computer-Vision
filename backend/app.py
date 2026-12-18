@@ -236,6 +236,8 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
         depth_on_masked: bool = Form(False, description="Derinlik kestirimini maskelenmiş görselde çalıştır"),
         diffusion_steps: int = Form(75, description="Zero123++ difüzyon adım sayısı"),
         instantmesh_config: str = Form("instant-mesh-large.yaml", description="InstantMesh yapılandırması"),
+        export_texmap: bool = Form(True, description="Zero123++ / InstantMesh için yüksek çözünürlüklü UV doku kaplaması"),
+        triposr_mc_res: int = Form(320, description="TripoSR Marching Cubes çözünürlüğü (GPU: 256-320)"),
         x_session_id: Optional[str] = Header(default=None),
     ) -> JobCreateResponse:
         selected = _parse_pipelines_param(pipelines)
@@ -279,8 +281,10 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
             "rembg_model": rembg_model,
             "fov_deg": fov_deg,
             "depth_on_masked": depth_on_masked,
-            "diffusion_steps": diffusion_steps,
+            "diffusion_steps": max(20, min(100, int(diffusion_steps))),
             "instantmesh_config": instantmesh_config,
+            "export_texmap": export_texmap,
+            "triposr_mc_res": max(128, min(384, int(triposr_mc_res))),
         }
         job = db.create_job(
             job_id=job_id,

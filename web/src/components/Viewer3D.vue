@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 const props = defineProps({
   viewerId: { type: String, required: true },
@@ -27,6 +28,7 @@ const loading = ref(false)
 const loadError = ref('')
 const wireframe = ref(false)
 const autoRotate = ref(false)
+const darkStage = ref(false)
 const pointSize = ref(0.011)
 const activeOverlay = ref('3d') // '3d' | 'depth' | 'multiview'
 
@@ -36,6 +38,9 @@ let renderer = null
 let scene = null
 let camera = null
 let controls = null
+let gridHelper = null
+let pmremGenerator = null
+let envRT = null
 let currentAsset = null
 let animFrameId = null
 let resizeObserver = null
@@ -44,12 +49,27 @@ let isApplyingSync = false
 const DEFAULT_CAM_POS = new THREE.Vector3(0.0, 0.35, 2.05)
 const DEFAULT_TARGET = new THREE.Vector3(0.0, 0.0, 0.0)
 
+function applyStageTheme() {
+  if (!scene) return
+  scene.background = new THREE.Color(darkStage.value ? 0x111827 : 0xe2e8f0)
+  if (gridHelper) {
+    scene.remove(gridHelper)
+    gridHelper.geometry.dispose()
+    if (Array.isArray(gridHelper.material)) gridHelper.material.forEach((m) => m.dispose())
+    else gridHelper.material.dispose()
+  }
+  gridHelper = darkStage.value
+    ? new THREE.GridHelper(3.2, 16, 0x334155, 0x1e293b)
+    : new THREE.GridHelper(3.2, 16, 0x94a3b8, 0xcbd5e1)
+  gridHelper.position.y = -0.68
+  scene.add(gridHelper)
+}
+
 function initThree() {
   const el = containerRef.value
   if (!el) return
 
   scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x111827)
 
   const w = Math.max(el.clientWidth, 240)
   const h = Math.max(el.clientHeight, 240)
@@ -62,27 +82,32 @@ function initThree() {
   renderer.setSize(w, h)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.05
+  renderer.toneMappingExposure = 1.15
   el.innerHTML = ''
   el.appendChild(renderer.domElement)
 
-  // Clean 3-point studio lighting
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 1.35)
+  // Soft neutral studio IBL environment so dark/black objects and PBR textures look crisp
+  pmremGenerator = new THREE.PMREMGenerator(renderer)
+  envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04)
+  scene.environment = envRT.texture
+
+  // Even 360-degree studio light rig (front, back, top fill)
+  const ambient = new THREE.AmbientLight(0xffffff, 0.65)
+  scene.add(ambient)
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.1)
   hemi.position.set(0, 4, 0)
   scene.add(hemi)
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.45)
-  keyLight.position.set(2.5, 3.5, 3.0)
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.35)
+  keyLight.position.set(2.8, 3.8, 3.2)
   scene.add(keyLight)
 
-  const rimLight = new THREE.DirectionalLight(0xcbd5e1, 0.85)
-  rimLight.position.set(-2.5, 1.5, -2.5)
-  scene.add(rimLight)
+  const fillLight = new THREE.DirectionalLight(0xf1f5f9, 0.95)
+  fillLight.position.set(-2.8, 2.0, -2.8)
+  scene.add(fillLight)
 
-  // Subtle architectural grid floor
-  const grid = new THREE.GridHelper(3.2, 16, 0x334155, 0x1e293b)
-  grid.position.y = -0.68
-  scene.add(grid)
+  applyStageTheme()
 
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
@@ -219,11 +244,21 @@ async function loadModel() {
       const gltf = await loader.loadAsync(props.modelUrl)
       gltf.scene.traverse((child) => {
         if (child.isMesh) {
+          const hasVC = Boolean(child.geometry?.getAttribute('color'))
+          const hasMap = Boolean(child.material?.map)
           if (child.material) {
             child.material.side = THREE.DoubleSide
-          }
-          if (child.geometry?.getAttribute('color') && child.material) {
-            child.material.vertexColors = true
+            if (hasMap) {
+              child.material.map.colorSpace = THREE.SRGBColorSpace
+              child.material.roughness = 0.62
+              child.material.metalness = 0.05
+            } else if (hasVC) {
+              // Vertex-colored meshes (TripoSR / InstantMesh fallback) look much cleaner with matte studio shading
+              child.material.vertexColors = true
+              child.material.roughness = 0.78
+              child.material.metalness = 0.02
+            }
+            child.material.needsUpdate = true
           }
         }
       })
@@ -261,6 +296,7 @@ watch(
 )
 
 watch([wireframe, pointSize], () => applyMaterialSettings())
+watch(darkStage, () => applyStageTheme())
 
 watch(
   () => props.syncCamera,
@@ -283,6 +319,8 @@ onBeforeUnmount(() => {
   if (animFrameId) cancelAnimationFrame(animFrameId)
   if (resizeObserver) resizeObserver.disconnect()
   disposeCurrentAsset()
+  if (envRT) envRT.dispose()
+  if (pmremGenerator) pmremGenerator.dispose()
   if (controls) controls.dispose()
   if (renderer) renderer.dispose()
 })
@@ -366,6 +404,10 @@ onBeforeUnmount(() => {
           <input type="checkbox" v-model="autoRotate" />
           <span>Döndür</span>
         </label>
+
+        <button type="button" class="btn btn-sm" @click="darkStage = !darkStage">
+          {{ darkStage ? 'Açık Zemin' : 'Koyu Zemin' }}
+        </button>
 
         <button type="button" class="btn btn-sm" @click="resetCamera">Sıfırla</button>
       </div>

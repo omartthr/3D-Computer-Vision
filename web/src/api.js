@@ -61,10 +61,12 @@ export async function fetchHealth(baseUrl = getApiBaseUrl()) {
 export async function createJob({
   file,
   pipelines = ['depth_pointcloud'],
-  rembgModel = 'u2net',
+  rembgModel = 'isnet-general-use',
   fovDeg = 50.0,
   depthOnMasked = false,
   diffusionSteps = 75,
+  exportTexmap = true,
+  triposrMcRes = 320,
 }) {
   const form = new FormData()
   form.append('file', file)
@@ -74,6 +76,8 @@ export async function createJob({
   form.append('fov_deg', String(fovDeg))
   form.append('depth_on_masked', String(depthOnMasked))
   form.append('diffusion_steps', String(diffusionSteps))
+  form.append('export_texmap', String(exportTexmap))
+  form.append('triposr_mc_res', String(triposrMcRes))
 
   return requestJson('/api/jobs', { method: 'POST', body: form })
 }

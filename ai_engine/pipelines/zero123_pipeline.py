@@ -268,7 +268,7 @@ class Zero123Pipeline(BasePipeline):
         config_name: str = "instant-mesh-large.yaml",
         diffusion_steps: int = 75,
         guidance_scale: float = 4.0,
-        export_texmap: bool = False,
+        export_texmap: bool = True,
         seed: int = 42,
         mode: str = "auto",  # "auto" | "instantmesh" | "multiview_only"
         export_preview: bool = True,
@@ -443,6 +443,27 @@ class Zero123Pipeline(BasePipeline):
             log_path = out_dir / "instantmesh_run.log"
             log_path.write_text(proc.stdout or "", encoding="utf-8", errors="replace")
 
+            if proc.returncode != 0 and self.export_texmap:
+                # Safe fallback: retry without --export_texmap if UV baking fails in a given environment
+                fallback_cmd = [c for c in cmd if c != "--export_texmap"]
+                proc = subprocess.run(
+                    fallback_cmd,
+                    cwd=str(repo),
+                    env=sub_env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    check=False,
+                )
+                hyperparams["export_texmap_fallback"] = True
+                log_path.write_text(
+                    (log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else "")
+                    + "\n--- RETRY WITHOUT --export_texmap ---\n"
+                    + (proc.stdout or ""),
+                    encoding="utf-8",
+                    errors="replace",
+                )
+
             if proc.returncode != 0:
                 tail = "\n".join((proc.stdout or "").splitlines()[-25:])
                 raise RuntimeError(
@@ -455,6 +476,14 @@ class Zero123Pipeline(BasePipeline):
                 raise FileNotFoundError(f"InstantMesh çıktısında .obj dosyası bulunamadı ({raw_out}).")
             src_obj = obj_candidates[0]
 
+            # Copy generated UV texture PNG if --export_texmap produced one
+            tex_candidates = [p for p in sorted(src_obj.parent.glob("*.png"))]
+            tex_dst = out_dir / "texture.png"
+            has_tex = False
+            if tex_candidates:
+                shutil.copy2(tex_candidates[0], tex_dst)
+                has_tex = True
+
             # Copy generated 6-view Zero123++ grid if produced
             mv_candidates = [p for p in sorted(raw_out.rglob("*.png")) if "images" in p.parts]
             mv_grid_dst = out_dir / "zero123_multiview_grid.png"
@@ -463,8 +492,8 @@ class Zero123Pipeline(BasePipeline):
                 shutil.copy2(mv_candidates[0], mv_grid_dst)
                 has_mv_grid = True
 
-            # Load reconstructed mesh, normalize into unit cube [-0.5, 0.5], export standardized GLB & OBJ
-            loaded = trimesh.load(str(src_obj), force="mesh")
+            # Load reconstructed mesh (preserving UV texture + material when available)
+            loaded = trimesh.load(str(src_obj), force="mesh", process=False)
             if isinstance(loaded, trimesh.Scene):
                 mesh = trimesh.util.concatenate(tuple(loaded.geometry.values()))
             else:
@@ -496,6 +525,8 @@ class Zero123Pipeline(BasePipeline):
             "mesh_obj": str(obj_path),
             "run_log": str(log_path),
         }
+        if has_tex:
+            output_files["texture_png"] = str(tex_dst)
         if has_mv_grid:
             output_files["multiview_grid_png"] = str(mv_grid_dst)
         if self.export_preview:

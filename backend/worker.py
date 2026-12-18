@@ -157,6 +157,9 @@ class JobQueueWorker:
                     "rembg_model": options.get("rembg_model", "u2net"),
                     "fov_deg": str(options.get("fov_deg", 50.0)),
                     "depth_on_masked": str(bool(options.get("depth_on_masked", False))).lower(),
+                    "diffusion_steps": str(options.get("diffusion_steps", 75)),
+                    "export_texmap": str(bool(options.get("export_texmap", True))).lower(),
+                    "triposr_mc_res": str(options.get("triposr_mc_res", 320)),
                 }
                 resp = client.post(f"{remote_base}/api/jobs", files=files, data=data)
                 resp.raise_for_status()
@@ -287,12 +290,16 @@ class JobQueueWorker:
                 # Keep lightweight depth model warm when running alone on CPU; unload before heavy GPU models
                 unload_after = any(p in {"triposr", "zero123"} for p in selected_pipelines)
             elif pname == "triposr":
-                pipe = TripoSRPipeline(tsr_repo_dir=self.settings.tsr_repo_dir)
+                pipe = TripoSRPipeline(
+                    tsr_repo_dir=self.settings.tsr_repo_dir,
+                    mc_resolution=int(options.get("triposr_mc_res", 320)),
+                )
             elif pname == "zero123":
                 pipe = Zero123Pipeline(
                     instantmesh_dir=self.settings.instantmesh_repo_dir,
                     config_name=options.get("instantmesh_config", "instant-mesh-large.yaml"),
                     diffusion_steps=int(options.get("diffusion_steps", 75)),
+                    export_texmap=bool(options.get("export_texmap", True)),
                 )
             else:
                 continue

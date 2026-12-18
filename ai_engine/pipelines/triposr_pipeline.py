@@ -140,7 +140,7 @@ class TripoSRPipeline(BasePipeline):
     ) -> None:
         super().__init__(device=device)
         self.model_id = model_id
-        self.mc_resolution = mc_resolution if mc_resolution is not None else (256 if self.device == "cuda" else 128)
+        self.mc_resolution = mc_resolution if mc_resolution is not None else (320 if self.device == "cuda" else 128)
         self.chunk_size = chunk_size if chunk_size is not None else (8192 if self.device == "cuda" else 2048)
         self.tsr_repo_dir = tsr_repo_dir
         self.min_cpu_free_ram_gb = min_cpu_free_ram_gb
@@ -308,9 +308,10 @@ class TripoSRPipeline(BasePipeline):
                 t_post0 = time.perf_counter()
                 mesh: trimesh.Trimesh = meshes[0]
 
-                # Convert TripoSR native Z-up coordinates -> canonical OpenGL/Three.js Y-up
+                # Convert TripoSR native Z-up (+X front) -> canonical OpenGL/Three.js Y-up (+Z front)
                 rot_z_to_y = trimesh.transformations.rotation_matrix(-np.pi / 2.0, [1.0, 0.0, 0.0])
-                mesh.apply_transform(rot_z_to_y)
+                rot_face_z = trimesh.transformations.rotation_matrix(-np.pi / 2.0, [0.0, 1.0, 0.0])
+                mesh.apply_transform(rot_face_z @ rot_z_to_y)
 
                 # Normalize to unit bounding box [-0.5, 0.5]
                 bounds = mesh.bounds

@@ -16,10 +16,12 @@ const previewUrl = ref('')
 const isDragging = ref(false)
 
 const selectedPipelines = ref(['depth_pointcloud'])
-const rembgModel = ref('u2net')
+const rembgModel = ref('isnet-general-use')
 const fovDeg = ref(50)
 const depthOnMasked = ref(false)
 const diffusionSteps = ref(75)
+const exportTexmap = ref(true)
+const triposrMcRes = ref(320)
 
 const submitting = ref(false)
 const submitError = ref('')
@@ -190,6 +192,8 @@ async function handleSubmit() {
       fovDeg: fovDeg.value,
       depthOnMasked: depthOnMasked.value,
       diffusionSteps: diffusionSteps.value,
+      exportTexmap: exportTexmap.value,
+      triposrMcRes: triposrMcRes.value,
     })
     activeJob.value = {
       ...created,
@@ -332,9 +336,16 @@ onBeforeUnmount(() => {
             <label>
               <span>rembg Modeli</span>
               <select v-model="rembgModel">
-                <option value="u2net">u2net (Varsayılan)</option>
+                <option value="isnet-general-use">isnet-general-use (Keskin — Önerilen)</option>
+                <option value="u2net">u2net (Klasik)</option>
                 <option value="u2netp">u2netp (Hızlı)</option>
-                <option value="isnet-general-use">isnet-general-use</option>
+              </select>
+            </label>
+            <label>
+              <span>TripoSR Çözünürlük</span>
+              <select v-model.number="triposrMcRes">
+                <option :value="256">256 (Hızlı)</option>
+                <option :value="320">320 (Yüksek Detay)</option>
               </select>
             </label>
             <label>
@@ -344,6 +355,10 @@ onBeforeUnmount(() => {
             <label>
               <span>Zero123++ Adım</span>
               <input type="number" v-model.number="diffusionSteps" min="25" max="100" step="5" />
+            </label>
+            <label class="inline-chk">
+              <input type="checkbox" v-model="exportTexmap" />
+              <span>Zero123++ / InstantMesh UV Doku Kaplaması (1024px)</span>
             </label>
             <label class="inline-chk">
               <input type="checkbox" v-model="depthOnMasked" />
