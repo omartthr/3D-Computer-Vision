@@ -149,7 +149,7 @@ class JobQueueWorker:
         )
 
         input_path = Path(job["input_path"])
-        with httpx.Client(timeout=120.0) as client:
+        with httpx.Client(timeout=120.0, headers={"ngrok-skip-browser-warning": "true"}) as client:
             with open(input_path, "rb") as f:
                 files = {"file": (job["input_filename"], f, "application/octet-stream")}
                 data = {

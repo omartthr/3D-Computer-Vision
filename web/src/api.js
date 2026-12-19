@@ -38,6 +38,7 @@ async function requestJson(path, options = {}, baseUrl = getApiBaseUrl()) {
   const url = `${baseUrl}${path}`
   const headers = {
     'X-Session-Id': getSessionId(),
+    'ngrok-skip-browser-warning': 'true',
     ...(options.headers || {}),
   }
   const resp = await fetch(url, { ...options, headers })

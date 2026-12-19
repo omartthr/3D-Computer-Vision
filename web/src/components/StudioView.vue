@@ -161,19 +161,27 @@ async function loadExistingJob(jobId) {
 
 function startPolling(jobId) {
   stopPolling()
+  let consecutiveErrors = 0
   pollTimer = setInterval(async () => {
     try {
       const detail = await fetchJob(jobId)
+      consecutiveErrors = 0
+      submitError.value = ''
       activeJob.value = detail
       if (detail.status === 'completed' || detail.status === 'failed') {
         stopPolling()
         emit('job-finished', detail)
       }
     } catch (err) {
-      submitError.value = `Durum takibi hatası: ${err.message}`
-      stopPolling()
+      consecutiveErrors += 1
+      if (consecutiveErrors >= 6) {
+        submitError.value = `Durum takibi hatası (bağlantı koptu): ${err.message}`
+        stopPolling()
+      } else {
+        submitError.value = `Bağlantı geçici olarak kesildi, yeniden deneniyor (${consecutiveErrors}/6)...`
+      }
     }
-  }, 1000)
+  }, 1500)
 }
 
 async function handleSubmit() {

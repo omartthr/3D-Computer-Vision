@@ -27,3 +27,8 @@ web/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Environment secrets (never commit real tokens)
+.env
+.env.*
+!.env.example

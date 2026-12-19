@@ -212,6 +212,7 @@ async function loadModel() {
     const fmt = (props.fileFormat || 'glb').toLowerCase()
     if (fmt === 'ply') {
       const loader = new PLYLoader()
+      loader.setRequestHeader({ 'ngrok-skip-browser-warning': 'true' })
       const geometry = await loader.loadAsync(props.modelUrl)
       geometry.computeVertexNormals()
       const hasColor = Boolean(geometry.getAttribute('color'))
@@ -225,6 +226,7 @@ async function loadModel() {
       normalizeAndAdd(points)
     } else if (fmt === 'obj') {
       const loader = new OBJLoader()
+      loader.setRequestHeader({ 'ngrok-skip-browser-warning': 'true' })
       const obj = await loader.loadAsync(props.modelUrl)
       obj.traverse((child) => {
         if (child.isMesh) {
@@ -241,6 +243,7 @@ async function loadModel() {
       normalizeAndAdd(obj)
     } else {
       const loader = new GLTFLoader()
+      loader.setRequestHeader({ 'ngrok-skip-browser-warning': 'true' })
       const gltf = await loader.loadAsync(props.modelUrl)
       gltf.scene.traverse((child) => {
         if (child.isMesh) {
