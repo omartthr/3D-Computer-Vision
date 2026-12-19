@@ -360,3 +360,18 @@ def test_hunyuan3d_readiness_and_cpu_skip(tmp_path: Path) -> None:
     norm = _normalize_mesh_preserve_visual(box)
     assert np.allclose(norm.extents.max(), 1.0, atol=1e-4)
     assert np.allclose(norm.bounds.mean(axis=0), [0.0, 0.0, 0.0], atol=1e-4)
+
+    # Verify idempotent diffusers trust_remote_code=True patch for Hunyuan3D-2 PBR Paint
+    from ai_engine.pipelines.hunyuan3d_pipeline import patch_hunyuan3d_multiview_utils
+
+    mv_file = tmp_path / "hy3dgen" / "texgen" / "utils" / "multiview_utils.py"
+    mv_file.parent.mkdir(parents=True, exist_ok=True)
+    mv_file.write_text(
+        "pipeline = DiffusionPipeline.from_pretrained(\n"
+        "    multiview_ckpt_path,\n"
+        "    custom_pipeline=custom_pipeline_path, torch_dtype=torch.float16)\n",
+        encoding="utf-8",
+    )
+    assert patch_hunyuan3d_multiview_utils(tmp_path) is True
+    assert "trust_remote_code=True" in mv_file.read_text(encoding="utf-8")
+    assert patch_hunyuan3d_multiview_utils(tmp_path) is False

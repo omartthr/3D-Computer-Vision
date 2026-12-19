@@ -71,6 +71,24 @@ def _ensure_hunyuan3d_on_path(repo_dir: Optional[str | Path] = None) -> Optional
     return None
 
 
+def patch_hunyuan3d_multiview_utils(repo_dir: str | Path) -> bool:
+    """Patch Hunyuan3D-2 multiview_utils.py to pass trust_remote_code=True for modern diffusers."""
+    target = Path(repo_dir) / "hy3dgen" / "texgen" / "utils" / "multiview_utils.py"
+    if not target.is_file():
+        return False
+    text = target.read_text(encoding="utf-8", errors="replace")
+    if "trust_remote_code=True" in text:
+        return False
+    if "custom_pipeline=custom_pipeline_path" not in text:
+        return False
+    patched = text.replace(
+        "custom_pipeline=custom_pipeline_path",
+        "custom_pipeline=custom_pipeline_path, trust_remote_code=True",
+    )
+    target.write_text(patched, encoding="utf-8")
+    return True
+
+
 def _normalize_mesh_preserve_visual(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     """Center and scale mesh into unit cube [-0.5, 0.5] without disturbing UV maps or PBR materials."""
     bounds = mesh.bounds
@@ -310,6 +328,9 @@ class Hunyuan3DPipeline(BasePipeline):
                 texture_status = "disabled"
                 if self.enable_texture:
                     try:
+                        repo_root = readiness.get("hunyuan3d_repo_dir")
+                        if repo_root:
+                            patch_hunyuan3d_multiview_utils(repo_root)
                         t_pload0 = time.perf_counter()
                         from hy3dgen.texgen import Hunyuan3DPaintPipeline
 
